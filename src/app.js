@@ -17,7 +17,7 @@ import {
 } from './util.js';
 import { pdfjs, openPdf, renderPage, toBlob } from './pdfjs.js';
 const { EventBus, PDFViewer, PDFLinkService, PDFFindController, GenericL10n, LinkTarget } =
-  await import('../vendor/pdfjs/pdf_viewer.mjs');
+  await import('../vendor/pdfjs/pdf_viewer.js');
 const T = pdfjs.AnnotationEditorType,
   AP = pdfjs.AnnotationEditorParamsType;
 let cfg = await theme();

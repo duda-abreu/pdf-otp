@@ -1033,3 +1033,7 @@ body.app:not(.has) #bar button:disabled {
     animation: none !important;
   }
 }
+
+.pdfViewer .page.loadingIcon::after {
+  background: none;
+}

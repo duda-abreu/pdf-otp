@@ -193,6 +193,8 @@ export const pick = (accept, multiple) =>
     i.addEventListener('cancel', () => ok(multiple ? [] : null));
     i.click();
   });
+export const unpack = async (url) =>
+  Uint8Array.from(atob(await (await fetch(url + '.json')).json()), (c) => c.charCodeAt(0));
 export const stem = (n) => (n || 'documento').replace(/\.[^.]+$/, '');
 export const clean = (n) => (n || 'documento').replace(/[\\/:*?"<>|]+/g, '_');
 export async function theme() {

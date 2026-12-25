@@ -11,8 +11,8 @@ export async function hasText(pdf, n) {
 }
 
 async function worker(lang) {
-  return Tesseract.createWorker(LANGS[lang] || lang, 1, {
-    workerPath: V + 'worker.min.js',
+  return Tesseract.createWorker(LANGS[lang], 1, {
+    workerPath: new URL('ocr-worker.js', import.meta.url).href,
     corePath: V + 'tesseract-core-simd-lstm.wasm.js',
     langPath: V,
     workerBlobURL: false,

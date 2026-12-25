@@ -1,13 +1,30 @@
-import * as pdfjs from '../vendor/pdfjs/pdf.min.mjs';
+import * as pdfjs from '../vendor/pdfjs/pdf.min.js';
+import { unpack } from './util.js';
 const V = new URL('../vendor/pdfjs/', import.meta.url).href;
-pdfjs.GlobalWorkerOptions.workerSrc = V + 'pdf.worker.min.mjs';
+pdfjs.GlobalWorkerOptions.workerSrc = V + 'pdf.worker.min.js';
 export { pdfjs, V };
+const reader = (pick) =>
+  class {
+    constructor({ baseUrl }) {
+      this.base = baseUrl;
+    }
+    fetch(request) {
+      return pick(this.base, request);
+    }
+  };
+const file = reader((base, { filename }) => unpack(base + filename));
 export const OPTS = {
   cMapUrl: V + 'cmaps/',
   cMapPacked: true,
   standardFontDataUrl: V + 'standard_fonts/',
   wasmUrl: V + 'wasm/',
-  iccUrl: V + 'iccs/',
+  useWorkerFetch: false,
+  CMapReaderFactory: reader(async (base, { name }) => ({
+    cMapData: await unpack(`${base}${name}.bcmap`),
+    isCompressed: true,
+  })),
+  StandardFontDataFactory: file,
+  WasmFactory: file,
   isEvalSupported: false,
   verbosity: 0,
 };

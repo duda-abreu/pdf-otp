@@ -60,7 +60,7 @@ src/editor.js   tela de edição
 src/book.js     modo livro (WebGL)
 src/catalog.js  lista de ferramentas
 src/ops.js      operações em PDF
-src/ocr.js      reconhecimento de texto
+src/ocr.js      reconhecimento de texto (com ocr-worker.js)
 src/office.js   Word, Excel, PowerPoint e afins
 vendor/         PDF.js, pdf-lib e Tesseract
 ```
