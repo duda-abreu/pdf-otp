@@ -63,12 +63,9 @@ textarea {
   font: inherit;
   color: inherit;
 }
-body,
 button,
 select {
-  cursor:
-    url(icons/cursor.svg) 1 1,
-    auto;
+  cursor: pointer;
 }
 button {
   background: var(--el);
