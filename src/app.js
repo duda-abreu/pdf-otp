@@ -193,6 +193,17 @@ async function openBytes(bytes, { name, url = null, handle = null, hash } = {}) 
   $('#home').hidden = true;
   document.body.classList.add('has');
   show(pdf, S.meta.loc, hash);
+  pdf
+    .getPage(Math.min(pdf.numPages, S.meta.loc?.p || 1))
+    .then((p) => Promise.all([p.getTextContent(), p.getOperatorList()]))
+    .then(([t, o]) => {
+      const image = o.fnArray.some(
+        (f) => f === pdfjs.OPS.paintImageXObject || f === pdfjs.OPS.paintInlineImageXObject,
+      );
+      if (pdf === S.pdf && image && !t.items.some((i) => i.str.trim()))
+        toast('PDF escaneado. Em Editar, dá para transformar em texto.');
+    })
+    .catch(() => {});
   await setMode('read', true);
   fillSide();
   saveMeta();
@@ -994,6 +1005,28 @@ async function openTools(id = '') {
   const u = 'tools.html' + (id ? '#' + id : '');
   ext ? chrome.tabs.create({ url: chrome.runtime.getURL(u) }) : open(u, '_blank');
 }
+async function scan() {
+  const page = curPage();
+  toast('Lendo o documento. Isso leva alguns segundos por página.');
+  try {
+    const { recognizeBytes } = await import('./ocr.js'),
+      r = await recognizeBytes(await currentBytes(), S.password, {
+        tick: (t, v) => {
+          toast(t);
+          busy(v);
+        },
+      });
+    busy();
+    if (!r.bytes) return toast('Este PDF já tem texto.');
+    await reload(r.bytes, true, page);
+    toast('Texto reconhecido. Já dá para buscar e copiar.');
+  } catch (e) {
+    busy();
+    console.error(e);
+    toast('Não consegui ler: ' + e.message, 1);
+  }
+}
+
 function menu(btn) {
   $('.menu')?.remove();
   const has = S.pdf && $('#home').hidden,
@@ -1052,6 +1085,7 @@ function menu(btn) {
         () => document.body.classList.toggle('hand'),
       ),
     ],
+    rd && it('Reconhecer texto escaneado (OCR)', 'text', scan),
     has && [it('Apresentação', 'full', present, 'F5'), it('Propriedades', 'info', props), h('hr')],
     it('Personalizar', 'gear', settings),
   );

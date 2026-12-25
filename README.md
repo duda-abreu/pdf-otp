@@ -20,6 +20,8 @@ Se tiver outra extensão de PDF, desligue para as duas não brigarem.
 
 **Editar.** Clique num parágrafo e continue escrevendo. A fonte, o tamanho, a cor e o alinhamento são os do próprio PDF, e a linha quebra sozinha. O texto é trocado dentro do arquivo, não coberto. Se o PDF não traz uma letra, ela vem da mesma fonte instalada no Windows ou da mais parecida. Também move blocos, troca imagens, assina, cria links, campos e tarjas.
 
+**Escaneado.** PDF feito de imagem ganha o botão **Tornar escaneado editável**: reconhece as letras, endireita a página e troca a imagem por texto. Também dá para só deixar pesquisável, sem mudar a aparência.
+
 **Livro.** Livro aberto em 3D, com página que vira ao arrastar, seis luzes, cor de papel, mesa e capa, lupa, caneta, lápis e marcador. O que você desenha fica salvo no PDF.
 
 ![Modo livro](docs/livro.png)
@@ -33,13 +35,13 @@ Se tiver outra extensão de PDF, desligue para as duas não brigarem.
 | Converter de PDF | Word, Excel, PowerPoint, JPG, PNG, TIFF, HTML, TXT, RTF, XML, Markdown |
 | Padronizar | numeração, Bates, cabeçalho, marca d'água, livreto, várias por folha |
 | Otimizar e proteger | comprimir, reparar, senha, limpar metadados, ocultar CPF e outros dados |
-| Extrair e revisar | imagens, tabelas, comentários, busca em vários, comparação |
+| Extrair e revisar | OCR, imagens, tabelas, comentários, busca em vários, comparação |
 | Formulários | criar campos, exportar respostas, preencher com CSV |
 | Automatizar | encadear ações e rodar em lote |
 
 ## Limites
 
-- Não faz OCR. PDF digitalizado abre, mas o texto da imagem não é editável.
+- OCR em português e inglês. Erra em foto ruim e quase não lê letra de mão. A fonte do texto reconhecido é a mais parecida entre Times, Helvetica e Courier.
 - Não assina com certificado digital nem emite PDF/A ou PDF/X certificado.
 - Word, Excel e PowerPoint para PDF passam pela janela de impressão. Arquivos com layout complexo podem mudar um pouco.
 - PDF para Word recria parágrafos, tabelas simples e imagens. Páginas muito diagramadas pedem ajuste.
@@ -58,8 +60,9 @@ src/editor.js   tela de edição
 src/book.js     modo livro (WebGL)
 src/catalog.js  lista de ferramentas
 src/ops.js      operações em PDF
+src/ocr.js      reconhecimento de texto
 src/office.js   Word, Excel, PowerPoint e afins
-vendor/         PDF.js e pdf-lib
+vendor/         PDF.js, pdf-lib e Tesseract
 ```
 
 Não tem build. Mudou o código, clique em recarregar na página de extensões.

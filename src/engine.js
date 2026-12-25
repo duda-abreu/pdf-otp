@@ -1475,20 +1475,18 @@ export class PageModel {
     const runs = this.killMap(b.lines),
       anchor = [...runs.keys()].sort((a, d) => a.n - d.n)[0];
     for (const l of b.lines)
-      runs
-        .get(anchor)
-        .emit.push(
-          this.emit(
-            anchor,
-            {
-              pe: l.pe + pe,
-              gl: l.ch
-                .filter((c) => c.q)
-                .map((c) => ({ font: c.st.font, b: c.q.b, w: c.q.w, st: c.st, x: c.x + al, dy: c.dy })),
-            },
-            b.ang,
-          ),
-        );
+      runs.get(anchor).emit.push(
+        this.emit(
+          anchor,
+          {
+            pe: l.pe + pe,
+            gl: l.ch
+              .filter((c) => c.q)
+              .map((c) => ({ font: c.st.font, b: c.q.b, w: c.q.w, st: c.st, x: c.x + al, dy: c.dy })),
+          },
+          b.ang,
+        ),
+      );
     if (into)
       for (const [r, e] of runs) {
         const t = into.get(r);

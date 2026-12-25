@@ -67,7 +67,8 @@ const read = (mode, pics) => async (f, o, c) => {
     a.blocks = mode ? O.paragraphs(a) : [];
     out.push(a);
   }
-  if (!out.some((p) => p.lines.length)) c.warn(`${f.name}: sem texto. Parece digitalizado.`);
+  if (!out.some((p) => p.lines.length))
+    c.warn(`${f.name}: sem texto. Parece digitalizado. Use antes “Reconhecer texto (OCR)”.`);
   return out;
 };
 const canvases = async (f, o, c, dpi) => {
@@ -136,6 +137,36 @@ export const CATS = [
   ['rev', 'Conferir e revisar'],
   ['auto', 'Automatizar'],
 ];
+const ocr = each(async (f, o, c) => {
+  const { recognize } = await import('./ocr.js');
+  let doc, src;
+  if (f.type.startsWith('image/')) {
+    doc = await L.PDFDocument.create();
+    const im = await O.embed(doc, f),
+      k = Math.min(0.75, 842 / Math.max(im.width, im.height));
+    doc
+      .addPage([im.width * k, im.height * k])
+      .drawImage(im, { x: 0, y: 0, width: im.width * k, height: im.height * k });
+    src = new File([await O.save(doc)], stem(f.name) + '.pdf', { type: 'application/pdf' });
+  } else src = f;
+  doc = await O.load(src);
+  const j = await O.js(src),
+    r = await recognize(doc, j, {
+      pages: O.range(o.pages, j.numPages),
+      mode: o.how,
+      lang: o.lang,
+      straight: o.straight,
+      all: o.all,
+      tick: c.tick,
+    });
+  if (!r.count) {
+    c.warn(`${f.name}: as páginas já têm texto. Marque “Refazer” se quiser ler de novo.`);
+    return { name: src.name, data: src, src };
+  }
+  if (o.how === 'txt') return say(stem(f.name) + '.txt', r.text.map((p) => p.text).join('\n\n\f'));
+  return pdf(src, doc, o.how === 'editar' ? '_editavel' : '_pesquisavel');
+});
+
 export const TOOLS = [
   {
     id: 'juntar',
@@ -1471,6 +1502,50 @@ export const TOOLS = [
     }),
   },
 
+  {
+    id: 'ocr',
+    cat: 'ext',
+    name: 'Reconhecer texto (OCR)',
+    desc: 'Transforma PDF escaneado ou foto em texto pesquisável ou editável',
+    accept: PDF + ',' + IMG,
+    multi: 1,
+    flow: 1,
+    hint: 'Leva alguns segundos por página. Confira o resultado: foto ruim gera erro.',
+    opts: [
+      {
+        k: 'how',
+        label: 'Resultado',
+        type: 'select',
+        def: 'busca',
+        of: [
+          ['busca', 'PDF igual, com texto pesquisável'],
+          ['editar', 'PDF com texto editável'],
+          ['txt', 'Só o texto (TXT)'],
+        ],
+      },
+      {
+        k: 'lang',
+        label: 'Idioma do documento',
+        type: 'select',
+        def: 'ambos',
+        of: [
+          ['ambos', 'Português e inglês'],
+          ['por', 'Português'],
+          ['eng', 'Inglês'],
+        ],
+      },
+      {
+        k: 'straight',
+        label: 'Endireitar página torta',
+        type: 'check',
+        def: true,
+        if: (o) => o.how === 'editar',
+      },
+      { k: 'all', label: 'Refazer páginas que já têm texto', type: 'check' },
+      pages,
+    ],
+    run: ocr,
+  },
   {
     id: 'imagens',
     cat: 'ext',

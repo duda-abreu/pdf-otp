@@ -57,6 +57,8 @@ export class Editor {
 
   async open(bytes, password, page, scale) {
     this.close();
+    this.src = bytes;
+    this.password = password;
     this.doc = await L.PDFDocument.load(bytes, {
       password: password || undefined,
       updateMetadata: false,
@@ -67,6 +69,7 @@ export class Editor {
     this.stack = [];
     this.redos = [];
     this.tool = 'text';
+    this.scanned = false;
     this.scale = Math.min(4, Math.max(0.3, scale || 1.2));
     this.pages = this.doc.getPages().map((p, i) => ({ p, i, red: [] }));
     this.host.replaceChildren(
@@ -183,6 +186,11 @@ export class Editor {
         pg.pm = new PageModel(this.eng, pg.p).parse(ops, pdfjs.OPS, (n) =>
           page.commonObjs.has(n) ? page.commonObjs.get(n) : null,
         );
+        pg.scan = !pg.pm.blocks.length && pg.pm.images.length > 0;
+        if (pg.scan && !this.scanned) {
+          this.scanned = true;
+          this.bar();
+        }
         pg.pm.css = new Map();
         for (const fi of this.eng.fonts.values())
           if (fi.pj && page.commonObjs.has(fi.loaded)) pg.pm.css.set(fi, fi.css);
@@ -839,7 +847,12 @@ export class Editor {
           B('redo', 'Refazer (Ctrl+Y)', () => this.redo(), 0, !this.redos.length),
           sep(),
         ];
-    if (this.cur) kids.push(sep(), ...this.textBar(B, sep));
+    if (this.scanned && !this.cur && !this.sel && this.tool === 'text')
+      kids.push(
+        h('button', { class: 't pri', onclick: () => this.ocr() }, 'Tornar escaneado editável'),
+        h('span', { class: 'hint' }, 'Reconhece as letras da imagem e troca por texto.'),
+      );
+    else if (this.cur) kids.push(sep(), ...this.textBar(B, sep));
     else if (this.sel)
       kids.push(
         h('button', { class: 't', onclick: () => this.replaceImage() }, 'Trocar imagem'),
@@ -1652,6 +1665,47 @@ export class Editor {
     toast('Conteúdo removido. As páginas com tarja viraram imagem.');
   }
 
+  async ocr() {
+    const n = this.current,
+      many = this.pages.length > 1,
+      which = await dialog(
+        'Tornar editável',
+        h('p', {}, 'A letra fica parecida, não idêntica. Confira nomes e números depois.'),
+        many
+          ? [
+              ['Cancelar', null],
+              ['Todas as escaneadas', 'all'],
+              ['Só esta página', 'one', true],
+            ]
+          : [
+              ['Cancelar', null],
+              ['Reconhecer', 'one', true],
+            ],
+      );
+    if (!which) return;
+    const src = (await this.bytes()) || this.src,
+      password = src === this.src ? this.password : undefined;
+    try {
+      const { recognizeBytes } = await import('./ocr.js'),
+        r = await recognizeBytes(src, password, {
+          mode: 'editar',
+          ...(which === 'one' ? { pages: [n - 1], all: true } : {}),
+          tick: (t, v) => {
+            toast(t);
+            this.hooks.busy(v);
+          },
+        });
+      this.hooks.busy();
+      if (!r.bytes) return toast('Nenhuma página escaneada encontrada.');
+      await this.open(r.bytes, undefined, n, this.scale);
+      this.dirty = true;
+      toast('Pronto. Clique no texto para editar.');
+    } catch (e) {
+      this.hooks.busy();
+      console.error(e);
+      toast('Não consegui ler: ' + e.message, 1);
+    }
+  }
   async bytes() {
     await this.commit();
     if (this.pages.some((p) => p.red.length)) await this.redact();

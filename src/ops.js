@@ -37,6 +37,7 @@ export async function js(file) {
     ...(pass.has(file) ? { password: pass.get(file) } : {}),
   });
 }
+export const openBytes = (bytes, password) => openPdf(bytes, password ? { password } : {});
 export async function load(file) {
   const bytes = await read(file),
     o = { updateMetadata: false };
@@ -1006,30 +1007,41 @@ function deskew(c) {
     for (let x = 0; x < t.width; x += 2) {
       const i = (y * t.width + x) * 4,
         u = i - t.width * 4;
-      if (d[u] - d[i] > 45) pts.push([x - t.width / 2, y - t.height / 2]);
+      if (d[u] + d[u + 1] + d[u + 2] - d[i] - d[i + 1] - d[i + 2] > 110)
+        pts.push([x - t.width / 2, y - t.height / 2]);
     }
-  let best = 0,
-    top = 0;
-  for (let a = -8; a <= 8; a += 0.25) {
+  const score = (a) => {
     const k = Math.tan((a * Math.PI) / 180),
       b = new Int32Array(t.height * 2);
     for (const [x, y] of pts) b[Math.round(y - x * k + t.height)]++;
-    const v = b.reduce((q, n) => q + n * n, 0);
-    if (v > top * 1.02) {
+    return b.reduce((q, n) => q + n * n, 0);
+  };
+  const flat = score(0);
+  let best = 0,
+    top = flat * 1.15;
+  for (let a = -8; a <= 8; a += 0.2) {
+    const v = score(a);
+    if (v > top) {
       top = v;
       best = a;
     }
   }
   if (Math.abs(best) < 0.3) return c;
+  const edge = (n) => {
+    const l = [];
+    for (let i = n; i < d.length; i += 4 * 37) l.push(d[i]);
+    return l.sort((p, q) => p - q)[Math.floor(l.length * 0.6)];
+  };
   const o = document.createElement('canvas');
   o.width = c.width;
   o.height = c.height;
   const k = o.getContext('2d');
-  k.fillStyle = '#fff';
+  k.fillStyle = `rgb(${edge(0)},${edge(1)},${edge(2)})`;
   k.fillRect(0, 0, o.width, o.height);
   k.translate(o.width / 2, o.height / 2);
   k.rotate((-best * Math.PI) / 180);
   k.drawImage(c, -c.width / 2, -c.height / 2);
+  k.resetTransform();
   return o;
 }
 export function tiff(canvases) {
