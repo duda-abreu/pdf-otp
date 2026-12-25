@@ -68,7 +68,7 @@ void main(){
   vec2 u=U;vec3 x=gl_FrontFacing?texture(T1,u).rgb:texture(T2,vec2(1.-u.x,u.y)).rgb;
   if(dark>.5){float l=dot(x,vec3(.3,.59,.11));vec3 ch=x-l;x=vec3(.105,.09,.105)+(1.-l)*vec3(.8,.77,.79)+ch*.75;}else x*=paper;
   float fib=fb(u*vec2(240.*asp,240.));al=x*(.965+.05*fib);
-  float e=gl_FrontFacing?u.x:1.-u.x;al*=mix(.62,1.,smoothstep(0.,.1,abs(P.x)));gl=.0;
+  al*=mix(.62,1.,smoothstep(0.,.1,max(abs(P.x),(P.z-.09)*2.)));gl=.0;
  }else if(mat==2){al=base*(.88+.2*fb(P.xy*vec2(120.,130.)));gl=.12;}
  else{float s=ns(vec2(U.x*3.,U.y*260.));vec3 pp=dark>.5?vec3(.2,.18,.2):paper*.93;al=pp*(.72+.3*s);}
  vec3 d=Lp-P;float r=length(d);d/=r;float dn=dot(n,d);float nl=dn>0.?dn:(mat==1?-dn*.55:0.);nl=mix(nl,1.,.22);float at=1./(1.+r*r*.9);
@@ -138,6 +138,10 @@ export class Book {
     host.addEventListener('pointermove', (e) => this.move(e));
     host.addEventListener('pointerup', (e) => this.up(e));
     host.addEventListener('pointercancel', (e) => this.up(e));
+    host.addEventListener('pointerleave', () => {
+      if (this.peek) this.peek.to = 0;
+      this.redraw = true;
+    });
     host.addEventListener(
       'wheel',
       (e) => {
@@ -166,6 +170,8 @@ export class Book {
       zoomv: 1,
       pan: [0, 0],
       turnv: null,
+      peek: null,
+      queue: 0,
     });
     this.cfg = {
       light: 'abajur',
@@ -305,11 +311,26 @@ export class Book {
     this.redraw = true;
   }
 
-  turn(d) {
-    if (this.turnv?.auto) return;
+  canTurn(d) {
     const to = this.k + d;
-    if (to < 0 || to > this.K || (to === this.K && to * 2 > this.n)) return;
-    this.turnv = { d, p: this.turnv?.p || 0, auto: 1, goal: 1, v: 0 };
+    return to >= 0 && to <= this.K && to * 2 <= this.n;
+  }
+  turn(d, top) {
+    const now = this.turnv;
+    if (now?.auto) {
+      this.queue = clamp(this.queue + d, -4, 4);
+      now.speed = 2;
+      return;
+    }
+    if (!this.canTurn(d)) return;
+    const lifted = this.peek?.d === d ? this.peek : null;
+    this.peek = null;
+    this.turnv = { d, top: top ?? lifted?.top ?? 0, u: lifted?.u || 0 };
+    this.play(1);
+  }
+  play(goal, speed = 1) {
+    const t = this.turnv;
+    Object.assign(t, { goal, from: t.u, s: 0, auto: 1, speed, time: 0.25 + 0.85 * Math.abs(goal - t.u) });
     this.redraw = true;
   }
   goto(n) {
@@ -326,12 +347,24 @@ export class Book {
     this.turnv = null;
     if (t.goal) {
       this.k += t.d;
-      this.need();
+      const ready = this.need();
       this.hooks.page(this.current);
       this.label();
       this.hooks.ui();
+      if (this.queue) this.follow(ready);
     }
+    this.queue = 0;
     this.redraw = true;
+  }
+  async follow(ready) {
+    const left = this.queue,
+      d = Math.sign(left),
+      c = this.k * 2;
+    await Promise.all([ready, ...(d > 0 ? [c + 2, c + 3] : [c - 2, c - 1]).map((n) => this.page(n))]);
+    if (!this.on || this.turnv) return;
+    this.turn(d);
+    this.queue = this.turnv ? left - d : 0;
+    if (this.turnv) this.turnv.speed = 1.6;
   }
 
   mesh(v, i, mat, set = {}) {
@@ -369,6 +402,110 @@ export class Book {
   }
   prof(s, t) {
     return 0.012 + t * (1 - Math.exp(-s * 16)) + 0.012 * Math.exp(-s * 5) * (1 - Math.exp(-s * 22));
+  }
+  bend(p) {
+    const a = this.a,
+      wave = Math.sin(Math.PI * p),
+      full = Math.PI * ease(p),
+      radius = a * 0.27 * wave ** 0.8 + 0.002,
+      len = Math.max(0.01, full * radius * 1.5),
+      N = 90,
+      step = (a * 1.02) / N,
+      path = [[0, 0]];
+    let x = 0,
+      z = 0,
+      sag = 0;
+    for (let i = 0; i < N; i++) {
+      const angle = Math.min(Math.PI + 0.2 * wave, full * ease(clamp(((i + 0.5) * step) / len, 0, 1)) + sag);
+      x += Math.cos(angle) * step;
+      z += Math.sin(angle) * step;
+      sag -= (0.75 * wave * Math.cos(angle) * step) / a;
+      path.push([x, z]);
+    }
+    return {
+      fold: a * (1 - ease(clamp(p / 0.86, 0, 1))),
+      tilt: 0.55 * (1 - p) ** 1.6,
+      at(d) {
+        const q = Math.min(N - 0.001, d / step),
+          i = Math.floor(q),
+          f = q - i;
+        return [0, 1].map((k) => path[i][k] * (1 - f) + path[i + 1][k] * f);
+      },
+    };
+  }
+  tip(p) {
+    const b = this.bend(p),
+      cos = Math.cos(b.tilt),
+      d = (this.a - b.fold) * cos;
+    return d > 0 ? this.a + cos * (b.at(d)[0] - d) : this.a;
+  }
+  reach(x) {
+    let lo = 0.001,
+      hi = 0.999;
+    for (let i = 0; i < 14; i++) {
+      const m = (lo + hi) / 2;
+      if (this.tip(m) > x) lo = m;
+      else hi = m;
+    }
+    return lo;
+  }
+  leaf({ u, d, top }) {
+    const p = this.reach(this.a * Math.cos(Math.PI * u)),
+      C = 64,
+      R = 28,
+      a = this.a,
+      near = this.thick(d),
+      far = this.thick(-d),
+      b = this.bend(p),
+      cos = Math.cos(b.tilt),
+      sin = Math.sin(b.tilt),
+      pts = [],
+      v = [],
+      idx = [];
+    let lo = 0,
+      hi = 0;
+    for (let y = 0; y <= R; y++)
+      for (let i = 0; i <= C; i++) {
+        const s = (i / C) * a,
+          row = top ? 1 - y / R : y / R,
+          past = (s - b.fold) * cos - row * sin;
+        let x = s,
+          w = row,
+          z = this.prof(s, near);
+        if (past > 0) {
+          const [run, up] = b.at(past);
+          x += cos * (run - past);
+          w -= sin * (run - past);
+          z = this.prof(Math.max(0, s - past * cos), near) + up;
+        }
+        const ground = this.prof(Math.min(a, Math.abs(x)), x > 0 ? near : far);
+        if (z > ground + 0.02) {
+          lo = Math.min(lo, x);
+          hi = Math.max(hi, x);
+        }
+        pts.push([x * d, top ? 1 - w : w, Math.max(z, ground) + 0.003]);
+      }
+    const at = (i, y) => pts[clamp(y, 0, R) * (C + 1) + clamp(i, 0, C)];
+    for (let y = 0; y <= R; y++)
+      for (let i = 0; i <= C; i++) {
+        const [e, f, g, k] = [at(i + 1, y), at(i - 1, y), at(i, y + 1), at(i, y - 1)],
+          m = [e[0] - f[0], e[1] - f[1], e[2] - f[2]],
+          n = [g[0] - k[0], g[1] - k[1], g[2] - k[2]];
+        v.push(
+          ...at(i, y),
+          m[1] * n[2] - m[2] * n[1],
+          m[2] * n[0] - m[0] * n[2],
+          m[0] * n[1] - m[1] * n[0],
+          i / C,
+          y / R,
+        );
+        if (y < R && i < C) {
+          const o = y * (C + 1) + i;
+          idx.push(o, o + 1, o + C + 1, o + 1, o + C + 2, o + C + 1);
+        }
+      }
+    const dim = 0.4 * Math.sin(Math.PI * Math.min(0.5, u)) * (1 - u ** 4);
+    return { v, idx, shade: [...(d > 0 ? [lo, hi] : [-hi, -lo]), dim] };
   }
   slope(s, t) {
     return (this.prof(s + 0.002, t) - this.prof(Math.max(0, s - 0.002), t)) / 0.004;
@@ -476,8 +613,8 @@ export class Book {
         this.mesh(v, i, 2, { base: cov });
       };
     slab(-a - 0.03, a + 0.03, -0.028, 1.028, 0.011);
-    const tv = this.turnv,
-      turning = tv && tv.p > 0,
+    const tv = this.turnv || this.peek,
+      turning = tv && tv.u > 0,
       k = this.k,
       d = tv?.d || 0,
       id = (n) => this.tex.get(n)?.gl;
@@ -486,38 +623,35 @@ export class Book {
       sheet = null;
     if (turning) {
       if (d > 0) {
-        sheet = { f: right, b: left + 2, p: tv.p };
+        sheet = { f: right, b: left + 2 };
         right += 2;
       } else {
-        sheet = { f: left - 1, b: left, p: 1 - tv.p };
+        sheet = { f: left - 1, b: left };
         left -= 2;
       }
     }
     if (sheet) {
-      const p = sheet.p,
-        tip = Math.cos(Math.PI * ease(p)) * a;
-      gl.uniform3f(u.sh, Math.min(0, tip) + 0.02, Math.max(0, tip), 0.38 * Math.sin(Math.PI * p));
+      Object.assign(sheet, this.leaf(tv));
+      gl.uniform3f(u.sh, ...sheet.shade);
     }
     for (const sd of [-1, 1]) {
       const n = sd < 0 ? left : right,
         t = this.thick(sd),
         has = n >= 1 && n <= this.n;
-      if (!has && !(sd < 0 ? k > 0 : right < this.n)) {
-        if (n > this.n || n < 1) {
-          const [v, i] = this.grid(1, 1, (x, y) => [
-            sd * x * (a + 0.012),
-            y * 1.012 - 0.006,
-            0.0125,
-            0,
-            0,
-            1,
-            0,
-            0,
-          ]);
-          if (sd < 0) i.reverse();
-          this.mesh(v, i, 2, { base: cov.map((x) => 0.25 + x * 0.75) });
-          continue;
-        }
+      if (!has) {
+        const [v, i] = this.grid(1, 1, (x, y) => [
+          sd * x * (a + 0.012),
+          y * 1.012 - 0.006,
+          0.0125,
+          0,
+          0,
+          1,
+          0,
+          0,
+        ]);
+        if (sd < 0) i.reverse();
+        this.mesh(v, i, 2, { base: cov.map((x) => 0.25 + x * 0.75) });
+        continue;
       }
       const [v, i] = this.grid(40, 1, (x, y) => {
         const q = x * a,
@@ -570,52 +704,7 @@ export class Book {
     }
     if (sheet) {
       gl.uniform3f(u.sh, 0, 0, 0);
-      const C = 48,
-        R = 14,
-        v = [],
-        tl = this.thick(-1),
-        tr = this.thick(1),
-        lag = tv.lag ?? -0.1;
-      for (let y = 0; y <= R; y++) {
-        const p = clamp(sheet.p + lag * (y / R - 0.5) * Math.sin(Math.PI * sheet.p), 0, 1),
-          b = Math.PI * ease(p),
-          cur = 1.5 * Math.sin(Math.PI * p);
-        let x = 0,
-          z = this.prof(0, 0) + 0.002;
-        const w0 = ease(clamp(1 - p / 0.16, 0, 1)),
-          w1 = ease(clamp(1 - (1 - p) / 0.16, 0, 1));
-        for (let i = 0; i <= C; i++) {
-          const q = i / C,
-            ph = clamp(b + cur * (q - 0.55), 0, Math.PI);
-          if (i) {
-            x += (Math.cos(ph) * a) / C;
-            z += (Math.sin(ph) * a) / C;
-          }
-          const s1 = q * a,
-            X = x * (1 - w0 - w1) + s1 * w0 - s1 * w1,
-            Z =
-              Math.max(z, 0) * (1 - w0 - w1) +
-              (this.prof(s1, tr) + 0.0025) * w0 +
-              (this.prof(s1, tl) + 0.0025) * w1;
-          v.push(
-            X,
-            y / R,
-            Z,
-            -Math.sin(ph) * (1 - w0 - w1),
-            0,
-            Math.cos(ph) * (1 - w0 - w1) + w0 - w1,
-            q,
-            y / R,
-          );
-        }
-      }
-      const idx = [];
-      for (let y = 0; y < R; y++)
-        for (let i = 0; i < C; i++) {
-          const o = y * (C + 1) + i;
-          idx.push(o, o + 1, o + C + 1, o + 1, o + C + 2, o + C + 1);
-        }
-      this.mesh(v, idx, 1, { t1: id(sheet.f), t2: id(sheet.b) });
+      this.mesh(sheet.v, sheet.idx, 1, { t1: id(sheet.f), t2: id(sheet.b) });
     }
   }
   loop() {
@@ -624,16 +713,20 @@ export class Book {
       if (!this.on) return;
       this.raf = requestAnimationFrame(tick);
       const t = this.turnv,
-        dt = Math.min(0.05, (now - (this.last || now)) / 1000);
+        dt = Math.min(0.12, (now - (this.last || now)) / 1000);
       this.last = now;
       if (t?.auto) {
         const slow = matchMedia('(prefers-reduced-motion: reduce)').matches ? 9 : 1;
-        t.p += (t.goal ? 1 : -1) * dt * 1.25 * slow;
-        if (t.p >= 1 || t.p <= 0) {
-          t.p = clamp(t.p, 0, 1);
-          this.settle();
-        }
+        t.s = Math.min(1, t.s + (dt * slow * t.speed) / t.time);
+        t.u = t.from + (t.goal - t.from) * (t.from > 0.2 ? 1 - (1 - t.s) ** 2 : (t.s + ease(t.s)) / 2);
+        if (t.s >= 1) this.settle();
         this.redraw = true;
+      }
+      const lift = !t && this.peek;
+      if (lift) {
+        lift.u += (lift.to - lift.u) * Math.min(1, dt * 9);
+        if (!lift.to && lift.u < 0.01) this.peek = null;
+        if (Math.abs(lift.to - lift.u) > 0.0005) this.redraw = true;
       }
       const anim = LIGHTS[this.cfg.light].k !== 0;
       if (this.redraw || this.dirtyView || (anim && now - (this.lf || 0) > 33)) {
@@ -690,19 +783,32 @@ export class Book {
       return;
     }
     if (this.zoomv > 1.05 || !q.inside) {
-      this.act = { k: 'pan', x: e.clientX, y: e.clientY, p: [...this.pan] };
+      this.act = {
+        k: 'pan',
+        x: e.clientX,
+        y: e.clientY,
+        p: [...this.pan],
+        d: q.inside && !this.tool ? (q.X > 0 ? 1 : -1) : 0,
+        top: q.Y > 0.5 ? 1 : 0,
+      };
       return;
     }
-    if (this.turnv) return;
-    const d = q.X > 0 ? 1 : -1;
-    this.act = { k: 'turn', d, X: q.X, x: e.clientX, Y: q.Y, moved: false };
+    this.act = {
+      k: 'turn',
+      d: q.X > 0 ? 1 : -1,
+      X: Math.abs(q.X),
+      x: e.clientX,
+      top: q.Y > 0.5 ? 1 : 0,
+      moved: false,
+      busy: !!this.turnv,
+    };
   }
   move(e) {
     this.wake();
     const g = this.glass;
     if (g) this.lens(e);
     const A = this.act;
-    if (!A) return;
+    if (!A) return this.hover(e);
     const q = this.hit(e);
     if (A.k === 'ink') {
       if (!q.t || q.n !== A.s.n || q.Y < 0 || q.Y > 1) return;
@@ -717,6 +823,8 @@ export class Book {
         });
     } else if (A.k === 'erase') this.erase(q);
     else if (A.k === 'pan') {
+      if (Math.hypot(e.clientX - A.x, e.clientY - A.y) > 5) A.d = 0;
+      if (A.d) return;
       const s = (2 * Math.tan(this.cam.fv / 2) * this.cam.dist) / this.host.clientHeight;
       this.pan = [
         clamp(A.p[0] - (e.clientX - A.x) * s, -this.a, this.a),
@@ -724,14 +832,25 @@ export class Book {
       ];
       this.redraw = true;
     } else if (A.k === 'turn') {
-      if (!A.moved && Math.abs(e.clientX - A.x) < 6) return;
-      const to = this.k + A.d;
-      if (to < 0 || to > this.K || to * 2 > this.n) return;
+      if (A.busy || !this.canTurn(A.d) || (!A.moved && Math.abs(e.clientX - A.x) < 6)) return;
       A.moved = true;
-      const p = clamp(((A.X - q.X) * A.d) / (Math.abs(A.X) + this.a), 0.001, 0.999);
-      this.turnv = { d: A.d, p: Math.acos(1 - 2 * p) / Math.PI, goal: 1, lag: (0.5 - A.Y) * 0.35 };
+      this.peek = null;
+      const x = this.a - ((A.X - q.X * A.d) * 2 * this.a) / (A.X + this.a);
+      this.turnv = { d: A.d, top: A.top, goal: 1, u: Math.acos(clamp(x / this.a, -1, 1)) / Math.PI };
       this.redraw = true;
     }
+  }
+  hover(e) {
+    const q = this.hit(e),
+      d = q.X > 0 ? 1 : -1,
+      free = e.target === this.cv && !this.tool && q.inside && this.canTurn(d);
+    if (!this.tool) this.cv.style.cursor = free ? 'pointer' : '';
+    if (this.turnv || e.pointerType !== 'mouse') return;
+    const edge = free && this.zoomv === 1 && Math.abs(q.X) > this.a * 0.8,
+      top = q.Y > 0.5 ? 1 : 0;
+    if (edge && !this.peek) this.peek = { d, top, u: 0, to: 0.18 };
+    else if (this.peek) this.peek.to = edge && this.peek.d === d && this.peek.top === top ? 0.18 : 0;
+    this.redraw = true;
   }
   up(e) {
     const A = this.act;
@@ -754,13 +873,9 @@ export class Book {
         this.trayState();
       }
     } else if (A.k === 'turn') {
-      if (!A.moved) return this.turn(A.d);
-      const t = this.turnv;
-      if (t) {
-        t.goal = t.p > 0.32 ? 1 : 0;
-        t.auto = 1;
-      }
-    }
+      if (!A.moved) return this.turn(A.d, A.top);
+      if (this.turnv) this.play(this.turnv.u > 0.3 ? 1 : 0);
+    } else if (A.k === 'pan' && A.d) this.turn(A.d, A.top);
   }
   erase(q) {
     if (!q.inside || !q.t?.vp) return;

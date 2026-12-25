@@ -22,7 +22,7 @@ Se tiver outra extensão de PDF, desligue para as duas não brigarem.
 
 **Escaneado.** PDF feito de imagem ganha o botão **Tornar escaneado editável**: reconhece as letras, endireita a página e troca a imagem por texto. Também dá para só deixar pesquisável, sem mudar a aparência.
 
-**Livro.** Livro aberto em 3D, com página que vira ao arrastar, seis luzes, cor de papel, mesa e capa, lupa, caneta, lápis e marcador. O que você desenha fica salvo no PDF.
+**Livro.** Livro aberto em 3D, com página que vira ao clicar ou arrastar, para frente e para trás, seis luzes, cor de papel, mesa e capa, lupa, caneta, lápis e marcador. O que você desenha fica salvo no PDF.
 
 ![Modo livro](docs/livro.png)
 
