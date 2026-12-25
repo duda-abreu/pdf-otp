@@ -729,7 +729,7 @@ export class Editor {
         return { font: fi, fname: null, ct: null, raw: st.ct ? null : st.raw };
     const hit = await find(q);
     if (hit) return { font: this.sys(hit), fname: null, ct: null, raw: null };
-    toast('Fonte não achada no Windows. Usei uma parecida.');
+    toast('Fonte não achada neste computador. Usei uma parecida.');
     return { font: new StdFont(q.serif, q.mono, q.bold, q.italic), fname: null, ct: null, raw: null };
   }
   sys(hit, extra) {
@@ -760,7 +760,7 @@ export class Editor {
       if (hit) {
         this.sys(hit, { for: F.name });
         if (!hit.same)
-          toast(`Fonte ${F.family} não está no Windows. Letras que faltavam usam ${hit.meta.family}.`);
+          toast(`Fonte ${F.family} não está neste computador. Letras que faltavam usam ${hit.meta.family}.`);
       }
     }
   }
@@ -938,7 +938,7 @@ export class Editor {
         const list = await families();
         const g = h(
           'optgroup',
-          { label: 'Fontes do Windows' },
+          { label: 'Fontes do computador' },
           list.map((x) => h('option', { value: 's:' + x }, x)),
         );
         sel.append(g);

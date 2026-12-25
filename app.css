@@ -249,7 +249,7 @@ body.app:not(.has) #bar button:disabled {
   min-height: 46px;
   overflow-x: auto;
   white-space: nowrap;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   background: var(--bar);
   border-bottom: 1px solid var(--ln);
   z-index: 29;
@@ -262,6 +262,13 @@ body.app:not(.has) #bar button:disabled {
   justify-content: center;
   gap: 6px;
   background: none;
+}
+#sub .pri {
+  position: sticky;
+  right: 0;
+  box-shadow:
+    12px 0 0 var(--bar),
+    -6px 0 0 var(--bar);
 }
 #sub button:hover {
   background: var(--hv);

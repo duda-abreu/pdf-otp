@@ -6,7 +6,7 @@ Extensão para Opera GX, Chrome e Edge que abre PDFs num leitor próprio. Dá pa
 
 ## Instalar
 
-1. Baixe o projeto (botão **Code > Download ZIP**) e extraia.
+1. Baixe o ZIP da versão mais nova em [Releases](https://github.com/duda-abreu/pdf-otp/releases) e extraia numa pasta fixa.
 2. Abra `opera://extensions` (ou `chrome://extensions`).
 3. Ligue o **Modo do desenvolvedor**.
 4. Clique em **Carregar sem compactação** e escolha a pasta.
@@ -18,7 +18,7 @@ Se tiver outra extensão de PDF, desligue para as duas não brigarem.
 
 **Ler.** Zoom, duas páginas, rolagem horizontal, busca, miniaturas, sumário, marcadores, leitura em voz alta, apresentação. Volta na página onde você parou. Marca-texto, desenho, texto e imagem por cima da página.
 
-**Editar.** Clique num parágrafo e continue escrevendo. A fonte, o tamanho, a cor e o alinhamento são os do próprio PDF, e a linha quebra sozinha. O texto é trocado dentro do arquivo, não coberto. Se o PDF não traz uma letra, ela vem da mesma fonte instalada no Windows ou da mais parecida. Também move blocos, troca imagens, assina, cria links, campos e tarjas.
+**Editar.** Clique num parágrafo e continue escrevendo. A fonte, o tamanho, a cor e o alinhamento são os do próprio PDF, e a linha quebra sozinha. O texto é trocado dentro do arquivo, não coberto. Se o PDF não traz uma letra, ela vem da mesma fonte instalada no computador ou da mais parecida. Também move blocos, troca imagens, assina, cria links, campos e tarjas.
 
 **Escaneado.** PDF feito de imagem ganha o botão **Tornar escaneado editável**: reconhece as letras, endireita a página e troca a imagem por texto. Também dá para só deixar pesquisável, sem mudar a aparência.
 
@@ -48,7 +48,7 @@ Se tiver outra extensão de PDF, desligue para as duas não brigarem.
 
 ## Permissões
 
-O acesso aos sites serve para reconhecer quando um endereço é PDF e abrir no leitor. Histórico, marcadores e preferências ficam só no navegador.
+O acesso aos sites serve para reconhecer quando um endereço é PDF e abrir no leitor. Preferências, marcadores e assinaturas salvas ficam só no navegador. Detalhes em [PRIVACY.md](PRIVACY.md).
 
 ## Estrutura
 
