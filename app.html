@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>PDF OTP</title>
+    <link rel="icon" href="icons/48.png" />
+    <link rel="stylesheet" href="vendor/pdfjs/pdf_viewer.css" />
+    <link rel="stylesheet" href="app.css" />
+    <link rel="resource" type="application/l10n" href="locale/locale.json" />
+  </head>
+  <body class="app">
+    <header id="bar">
+      <button id="logo" title="Estante"><i>&lt;</i>pdf.otp<i>/&gt;</i></button>
+      <div class="g">
+        <button data-a="side" title="Painel lateral (F4)"></button
+        ><button data-a="open" title="Abrir (Ctrl+O)"></button
+        ><button data-a="search" title="Buscar (Ctrl+F)"></button>
+      </div>
+      <div class="g nav">
+        <button data-a="prev" title="Página anterior"></button
+        ><input id="pg" inputmode="numeric" aria-label="Página" /><span id="of"></span
+        ><button data-a="next" title="Próxima página"></button>
+      </div>
+      <div class="g" id="zoomg">
+        <button data-a="minus" title="Diminuir zoom (Ctrl -)"></button
+        ><select id="zoom" aria-label="Zoom">
+          <option value="auto">Automático</option>
+          <option value="page-width">Largura</option>
+          <option value="page-fit">Página inteira</option>
+          <option value="page-actual">Tamanho real</option>
+          <option value="0.5">50%</option>
+          <option value="0.75">75%</option>
+          <option value="1">100%</option>
+          <option value="1.25">125%</option>
+          <option value="1.5">150%</option>
+          <option value="2">200%</option>
+          <option value="3">300%</option>
+          <option value="4">400%</option>
+          <option value="custom" hidden></option></select
+        ><button data-a="plus" title="Aumentar zoom (Ctrl +)"></button
+        ><button data-a="spread" title="Duas páginas"></button>
+      </div>
+      <div class="seg" role="tablist" aria-label="Modo">
+        <button role="tab" data-mode="read">Ler</button><button role="tab" data-mode="edit">Editar</button
+        ><button role="tab" data-mode="book">Livro</button>
+      </div>
+      <div class="g" id="ann">
+        <button data-a="cursor" title="Selecionar texto"></button
+        ><button data-a="mark" title="Marca-texto"></button><button data-a="text" title="Escrever"></button
+        ><button data-a="pen" title="Desenhar"></button><button data-a="image" title="Inserir imagem"></button
+        ><button data-a="undo" title="Desfazer (Ctrl+Z)"></button
+        ><button data-a="redo" title="Refazer (Ctrl+Y)"></button>
+      </div>
+      <span class="sp"></span>
+      <div class="g">
+        <button data-a="flag" title="Marcar página (Ctrl+D)"></button
+        ><button data-a="sound" title="Ler em voz alta"></button
+        ><button data-a="tools" title="Ferramentas PDF"></button
+        ><button data-a="print" title="Imprimir (Ctrl+P)"></button
+        ><button data-a="save" class="pri" title="Salvar (Ctrl+S)"></button
+        ><button data-a="more" title="Mais" aria-haspopup="menu"></button>
+      </div>
+    </header>
+    <div id="sub" hidden></div>
+    <div id="find" hidden>
+      <input id="fq" type="search" placeholder="Buscar no PDF" aria-label="Buscar no PDF" /><button
+        data-a="fprev"
+        title="Anterior"
+      ></button
+      ><button data-a="fnext" title="Próximo"></button
+      ><label><input type="checkbox" id="fcase" /> Maiúsculas</label
+      ><label><input type="checkbox" id="fword" /> Palavra inteira</label><span id="fres" role="status"></span
+      ><button data-a="fclose" title="Fechar busca"></button>
+    </div>
+    <div id="work">
+      <aside id="side" hidden>
+        <nav class="tabs" role="tablist">
+          <button data-t="thumbs">Páginas</button><button data-t="outline">Sumário</button
+          ><button data-t="marks">Marcadores</button><button data-t="files">Anexos</button>
+        </nav>
+        <div id="thumbs" class="pane"></div>
+        <div id="outline" class="pane" hidden></div>
+        <div id="marks" class="pane" hidden></div>
+        <div id="files" class="pane" hidden></div>
+      </aside>
+      <main id="main">
+        <div id="reader">
+          <div id="vc" tabindex="0"><div id="viewer" class="pdfViewer"></div></div>
+        </div>
+        <div id="editor" hidden></div>
+        <div id="book" hidden></div>
+        <section id="home" hidden></section>
+      </main>
+    </div>
+    <div id="load" hidden><i></i></div>
+    <div id="printc"></div>
+    <script type="module" src="src/app.js"></script>
+  </body>
+</html>

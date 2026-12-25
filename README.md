@@ -1,0 +1,69 @@
+# PDF OTP
+
+Extensão para Opera GX, Chrome e Edge que abre PDFs num leitor próprio. Dá para ler, reescrever o texto do arquivo, folhear como livro e usar mais de 40 ferramentas. Tudo roda no computador, sem conta e sem enviar arquivo.
+
+![Edição de texto](docs/editar.png)
+
+## Instalar
+
+1. Baixe o projeto (botão **Code > Download ZIP**) e extraia.
+2. Abra `opera://extensions` (ou `chrome://extensions`).
+3. Ligue o **Modo do desenvolvedor**.
+4. Clique em **Carregar sem compactação** e escolha a pasta.
+5. Para abrir PDFs baixados, entre em **Detalhes** e ligue **Permitir acesso a URLs de arquivos**.
+
+Se tiver outra extensão de PDF, desligue para as duas não brigarem.
+
+## O que faz
+
+**Ler.** Zoom, duas páginas, rolagem horizontal, busca, miniaturas, sumário, marcadores, leitura em voz alta, apresentação. Volta na página onde você parou. Marca-texto, desenho, texto e imagem por cima da página.
+
+**Editar.** Clique num parágrafo e continue escrevendo. A fonte, o tamanho, a cor e o alinhamento são os do próprio PDF, e a linha quebra sozinha. O texto é trocado dentro do arquivo, não coberto. Se o PDF não traz uma letra, ela vem da mesma fonte instalada no Windows ou da mais parecida. Também move blocos, troca imagens, assina, cria links, campos e tarjas.
+
+**Livro.** Livro aberto em 3D, com página que vira ao arrastar, seis luzes, cor de papel, mesa e capa, lupa, caneta, lápis e marcador. O que você desenha fica salvo no PDF.
+
+![Modo livro](docs/livro.png)
+
+**Ferramentas.**
+
+| Grupo | Exemplos |
+|---|---|
+| Organizar | juntar, dividir, reordenar, girar, recortar, mudar tamanho |
+| Converter para PDF | imagens, câmera, Word, Excel, PowerPoint, HTML, texto |
+| Converter de PDF | Word, Excel, PowerPoint, JPG, PNG, TIFF, HTML, TXT, RTF, XML, Markdown |
+| Padronizar | numeração, Bates, cabeçalho, marca d'água, livreto, várias por folha |
+| Otimizar e proteger | comprimir, reparar, senha, limpar metadados, ocultar CPF e outros dados |
+| Extrair e revisar | imagens, tabelas, comentários, busca em vários, comparação |
+| Formulários | criar campos, exportar respostas, preencher com CSV |
+| Automatizar | encadear ações e rodar em lote |
+
+## Limites
+
+- Não faz OCR. PDF digitalizado abre, mas o texto da imagem não é editável.
+- Não assina com certificado digital nem emite PDF/A ou PDF/X certificado.
+- Word, Excel e PowerPoint para PDF passam pela janela de impressão. Arquivos com layout complexo podem mudar um pouco.
+- PDF para Word recria parágrafos, tabelas simples e imagens. Páginas muito diagramadas pedem ajuste.
+
+## Permissões
+
+O acesso aos sites serve para reconhecer quando um endereço é PDF e abrir no leitor. Histórico, marcadores e preferências ficam só no navegador.
+
+## Estrutura
+
+```
+background.js   redireciona PDFs para o leitor
+src/app.js      leitor
+src/engine.js   lê e reescreve o conteúdo da página
+src/editor.js   tela de edição
+src/book.js     modo livro (WebGL)
+src/catalog.js  lista de ferramentas
+src/ops.js      operações em PDF
+src/office.js   Word, Excel, PowerPoint e afins
+vendor/         PDF.js e pdf-lib
+```
+
+Não tem build. Mudou o código, clique em recarregar na página de extensões.
+
+## Licença
+
+MIT. As bibliotecas em `vendor/` têm as próprias licenças.

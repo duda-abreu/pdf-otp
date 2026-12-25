@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="pt-BR">
+  <meta charset="utf-8" /><link rel="stylesheet" href="app.css" />
+  <body class="popup">
+    <header>
+      <span><i>&lt;</i>pdf.otp<i>/&gt;</i></span>
+    </header>
+    <label class="row"
+      ><span>Abrir PDFs aqui automaticamente</span><input type="checkbox" id="on" class="sw"
+    /></label>
+    <div class="grid2">
+      <button id="open">Abrir PDF</button><button id="tools">Ferramentas</button
+      ><button id="web">Página para PDF</button><button id="shot">Tela para PDF</button>
+    </div>
+    <h3>Continuar lendo</h3>
+    <div id="recent"></div>
+    <p id="fileHelp" hidden>
+      PDF baixado não abre? <button id="perm" class="lnk">Ligar “Permitir acesso a URLs de arquivos”</button>
+    </p>
+    <script type="module" src="src/popup.js"></script>
+  </body>
+</html>
