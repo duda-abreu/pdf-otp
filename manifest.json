@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PDF OTP",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Abre, edita e converte PDFs no navegador, sem enviar seus arquivos.",
   "minimum_chrome_version": "128",
   "icons": {

@@ -69,8 +69,9 @@ export class Editor {
     this.stack = [];
     this.redos = [];
     this.tool = 'text';
+    this.fit = null;
     this.scanned = false;
-    this.scale = Math.min(4, Math.max(0.3, scale || 1.2));
+    this.scale = Math.min(4, Math.max(0.2, scale || 1.2));
     this.pages = this.doc.getPages().map((p, i) => ({ p, i, red: [] }));
     this.host.replaceChildren(
       ...this.pages.map((pg) => {
@@ -145,10 +146,14 @@ export class Editor {
               ? 96 / 72
               : +v;
     if (!s) return;
-    const n = this.current;
+    this.fit = +v ? null : v;
+    const top = this.host.scrollTop,
+      at = this.pages.find((pg) => pg.el.offsetTop + pg.el.offsetHeight > top) || this.pages[0],
+      gap = top - at.el.offsetTop,
+      part = gap > 0 ? gap / at.el.offsetHeight : 0;
     this.scale = Math.min(6, Math.max(0.2, s));
     this.size();
-    this.goto(n);
+    this.host.scrollTop = at.el.offsetTop + (gap > 0 ? part * at.el.offsetHeight : gap);
     this.hooks.ui();
     clearTimeout(this.zt);
     this.zt = setTimeout(

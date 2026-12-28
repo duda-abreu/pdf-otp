@@ -483,7 +483,7 @@ async function change(m, fresh) {
     $('#' + k).hidden = v !== m;
   document.body.dataset.mode = m;
   $('#ann').hidden = m !== 'read';
-  $('#zoomg').hidden = m === 'book' || m === 'flow';
+  $('#zoomg').hidden = false;
   $('#sub').hidden = true;
   $('#sub').replaceChildren();
   try {
@@ -493,7 +493,7 @@ async function change(m, fresh) {
     }
     if (m === 'edit') {
       editor ||= new (await import('./editor.js')).Editor($('#editor'), $('#sub'), { ui, busy });
-      await editor.open(S.bytes, S.password, page, viewer.currentScale);
+      await editor.open(S.bytes, S.password, page, viewer.currentScale * CSS);
     }
     if (m === 'book') {
       book ||= new (await import('./book.js')).Book($('#book'), {
@@ -629,6 +629,37 @@ addEventListener('beforeunload', (e) => {
   if (S.dirtyNow()) e.preventDefault();
 });
 
+const CSS = 96 / 72;
+const FITS = {
+  book: ['page-fit', '1.25', '1.5', '2', '3', '4'],
+  flow: ['0.75', '1', '1.25', '1.5', '2'],
+};
+function zoomNow() {
+  if (S.mode === 'book') return book?.zoomv > 1 ? [book.zoomv] : ['page-fit', 1];
+  if (S.mode === 'flow') return [(flow?.cfg?.size || 19) / 19];
+  if (S.mode === 'edit') return [editor?.fit || (editor?.scale || CSS) / CSS, (editor?.scale || CSS) / CSS];
+  return [viewer.currentScaleValue, viewer.currentScale];
+}
+function showZoom() {
+  const z = $('#zoom'),
+    [v, k = v] = zoomNow(),
+    pct = Math.round(k * 100),
+    ok = FITS[S.mode],
+    custom = z.querySelector('[value=custom]');
+  for (const o of z.options) if (o !== custom) o.hidden = o.disabled = !!ok && !ok.includes(o.value);
+  const hit = [...z.options].find(
+    (o) => o !== custom && !o.hidden && (o.value === String(v) || Math.round(o.value * 100) === pct),
+  );
+  custom.textContent = pct + '%';
+  z.value = hit ? hit.value : 'custom';
+}
+function setZoom(v) {
+  if (S.mode === 'book') book.setZoom(+v || 1);
+  else if (S.mode === 'flow') flow.set('size', Math.max(13, Math.min(40, 19 * v)));
+  else if (S.mode === 'edit') editor.zoom(+v ? v * CSS : v);
+  else viewer.currentScaleValue = v;
+  ui();
+}
 function ui() {
   const p = curPage(),
     has = !!S.pdf && $('#home').hidden;
@@ -638,16 +669,9 @@ function ui() {
   });
   $$('[data-mode]').forEach((b) => b.setAttribute('aria-selected', b.dataset.mode === S.mode && has));
   if (!has) return;
-  const z = $('#zoom'),
-    v = S.mode === 'edit' ? String(editor?.scale) : String(viewer.currentScaleValue),
-    o = z.querySelector('[value=custom]');
-  if ([...z.options].some((x) => x.value === v)) z.value = v;
-  else {
-    o.textContent = Math.round((S.mode === 'edit' ? editor?.scale || 1 : viewer.currentScale) * 100) + '%';
-    z.value = 'custom';
-  }
+  showZoom();
   $('[data-a=spread]').classList.toggle('on', S.mode === 'read' && viewer.spreadMode > 0);
-  $('[data-a=spread]').hidden = S.mode === 'edit';
+  $('[data-a=spread]').hidden = S.mode !== 'read';
   $('[data-a=flag]').classList.toggle(
     'on',
     S.meta.marks?.some((m) => m.p === p),
@@ -672,14 +696,13 @@ $('#pg').onchange = (e) => {
   ui();
 };
 $('#zoom').onchange = (e) => {
-  const v = e.target.value;
-  if (S.mode === 'edit') editor.zoom(v);
-  else viewer.currentScaleValue = v;
-  ui();
+  setZoom(e.target.value);
+  e.target.blur();
 };
 const step = (d) => {
-  if (S.mode === 'flow') return flow.size(d);
-  if (S.mode === 'edit') editor.zoom(editor.scale * (d > 0 ? 1.15 : 1 / 1.15));
+  if (S.mode === 'flow') flow.size(d);
+  else if (S.mode === 'book') book.setZoom(book.zoomv * (d > 0 ? 1.25 : 1 / 1.25));
+  else if (S.mode === 'edit') editor.zoom(editor.scale * (d > 0 ? 1.15 : 1 / 1.15));
   else if (d > 0) viewer.increaseScale();
   else viewer.decreaseScale();
   ui();
@@ -1679,12 +1702,7 @@ addEventListener('keydown', (e) => {
     if (k === 'd') toggleMark();
     if (k === '=' || k === '+') step(1);
     if (k === '-') step(-1);
-    if (k === '0')
-      S.mode === 'flow'
-        ? flow.size(0)
-        : S.mode === 'edit'
-          ? editor.zoom(1)
-          : (viewer.currentScaleValue = 'auto');
+    if (k === '0') setZoom(S.mode === 'read' ? 'auto' : 1);
     return;
   }
   if (typing || !S.pdf || !$('#home').hidden || $('dialog[open]')) return;

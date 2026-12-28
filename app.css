@@ -211,9 +211,26 @@ svg[data-dot] {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+#zoomg {
+  background: var(--el);
+  border: 1px solid var(--ln);
+  border-radius: 10px;
+}
+#zoomg > span {
+  color: var(--mu);
+  font-size: 12px;
+  padding-left: 10px;
+}
 #zoom {
-  width: 108px;
+  width: 128px;
   padding: 6px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+#zoom option {
+  background: var(--el);
+  color: var(--tx);
 }
 .seg {
   display: flex;
@@ -354,7 +371,8 @@ body.app:not(.has) #bar button:disabled {
   outline: none;
 }
 #side {
-  width: 228px;
+  width: 320px;
+  flex: none;
   background: var(--bg);
   border-right: 1px solid var(--ln);
   display: flex;
@@ -362,10 +380,12 @@ body.app:not(.has) #bar button:disabled {
 }
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   padding: 6px 6px 0;
 }
 .tabs button {
-  flex: 1;
+  flex: 1 0 auto;
+  white-space: nowrap;
   background: none;
   padding: 6px 2px;
   font-size: 12px;
@@ -1314,6 +1334,11 @@ body.app:not(.has) #bar button:disabled {
   color: var(--mu);
   margin: 10px 0 0;
 }
-#side:has(#notes:not([hidden])) {
-  width: 320px;
+@media (max-width: 1100px) {
+  #side {
+    width: 260px;
+  }
+  #zoomg > span {
+    display: none;
+  }
 }

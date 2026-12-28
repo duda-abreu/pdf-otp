@@ -1094,6 +1094,7 @@ export class Book {
       this.pan = [0, 0];
     }
     this.redraw = true;
+    this.hooks.ui();
   }
 
   opt(k) {

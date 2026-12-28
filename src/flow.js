@@ -326,10 +326,11 @@ export class Flow {
     this.style();
     const to = s.getBoundingClientRect();
     this.host.scrollTop += to.top + part * to.height - this.host.getBoundingClientRect().top;
-    this.out.textContent = this.cfg.size;
+    this.out.textContent = Math.round(this.cfg.size);
+    this.hooks.ui();
   }
   size(d) {
-    this.set('size', d ? Math.max(13, Math.min(40, this.cfg.size + d)) : 19);
+    this.set('size', d ? Math.max(13, Math.min(40, Math.round(this.cfg.size) + d)) : 19);
   }
   async copy() {
     await this.fill(this.current);
@@ -357,7 +358,7 @@ export class Flow {
         html: icon('minus'),
         onclick: () => this.size(-1),
       }),
-      (this.out = h('span', { 'aria-label': 'Tamanho da letra' }, String(this.cfg.size))),
+      (this.out = h('span', { 'aria-label': 'Tamanho da letra' }, String(Math.round(this.cfg.size)))),
       h('button', {
         title: 'Letra maior (Ctrl +)',
         'aria-label': 'Letra maior',
