@@ -1,6 +1,7 @@
 import * as L from '../vendor/pdf-lib.js';
 import { h, icon, store, toast, $ } from './util.js';
 import { f, rgb } from './engine.js';
+import { readLines, caret, boxes, wordAt } from './lines.js';
 
 const LIGHTS = {
   dia: { n: 'Dia', pos: [-1.5, 2, 1.9], col: [1, 0.97, 0.92], am: [0.5, 0.5, 0.52], i: 3.4, k: 1 },
@@ -27,7 +28,7 @@ const LIGHTS = {
 const DESKS = {
   ameixa: ['Ameixa', 0, [0.3, 0.2, 0.27]],
   madeira: ['Madeira', 1, [0.52, 0.31, 0.2]],
-  linho: ['Linho', 2, [0.62, 0.56, 0.53]],
+  linho: ['Linho', 2, [0.8, 0.7, 0.57]],
   rosa: ['Rosa', 0, [0.78, 0.47, 0.6]],
 };
 const PAPERS = {
@@ -38,8 +39,18 @@ const PAPERS = {
 const TOOLS = {
   pen: ['pen', 'Caneta', '#1d3fb8', 1.6, 1],
   pencil: ['pencil', 'Lápis', '#4a454a', 1.1, 0.8],
-  mark: ['mark', 'Marcador', '#ffd84d', 12, 0.45],
+  mark: ['mark', 'Marcador amarelo', '#ffd84d', 12, 0.55],
+  mark2: ['mark', 'Marcador rosa', '#ff8fb8', 12, 0.55],
 };
+const MARKER = /^mark/;
+const ART = {
+  pen: '<path fill="#6d5a68" d="M7 34V19h10v15z"/><path fill="#d9b36c" d="M7 19h10v3H7z"/><path fill="#efe6ea" d="M8 19 12 5l4 14z"/><path fill="var(--ink)" d="M10.400 10.600 12 5l1.600 5.600z"/><path stroke="#6d5a68" d="M12 10v6"/>',
+  pencil:
+    '<path fill="#e59ab9" d="M7 34V16h10v18z"/><path fill="#c97799" d="M10.300 34V16h3.400v18z"/><path fill="#ecd2b0" d="M7 16 12 4l5 12z"/><path fill="var(--ink)" d="M10.200 8.300 12 4l1.800 4.300z"/>',
+  mark: '<path fill="var(--ink)" d="M8.500 14V7.500L15.500 4v10z"/><path fill="#51434d" d="M7.500 14h9l2 5H5.500z"/><path fill="#6d5a68" d="M5.500 19h13v15h-13z"/><path fill="var(--ink)" d="M5.500 24h13v4h-13z"/>',
+  eraser: '<path fill="#f3e9ee" d="M5 9 17 6l2 2v12H5z"/><path fill="#e7a5bf" d="M5 20h14v14H5z"/>',
+};
+const art = (k) => `<svg class="art" viewBox="0 0 24 34" aria-hidden="true">${ART[k]}</svg>`;
 const INKS = ['#1d3fb8', '#111111', '#c0265f', '#148a4a', '#4a454a', '#ffd84d', '#ff9ecb', '#8be8a4'];
 
 const VS = `#version 300 es
@@ -56,23 +67,36 @@ float pat(vec2 p){
  if(kind==3)return .8+.42*ns(vec2(t*3.4,7.))+.12*(ns(p*2.+vec2(0,-t*2.))-.5);
  if(kind==4){float r=0.;for(int i=0;i<3;i++){float s=float(i)+1.;vec2 q=p*vec2(9.*s,2.2)+vec2(s*3.,t*(.5+.25*s));r+=smoothstep(.72,.95,ns(q))*.09;}return .92+r+.08*fb(p*2.-vec2(0,t*.12));}
  return 1.;}
+vec3 linen(vec2 p){
+ vec2 q=p*92.;q+=vec2(ns(vec2(p.x*30.,p.y*7.)),ns(vec2(p.x*7.,p.y*30.)+9.))*.7;
+ vec2 i=floor(q),e=fract(q)-.5;float over=mod(i.x+i.y,2.);
+ vec2 thin=vec2(.4+.1*hs(vec2(i.x,3.)),.4+.1*hs(vec2(i.y,8.)));
+ vec2 rim=sqrt(max(1.-(e/thin)*(e/thin),0.));
+ float a=rim.x*mix(.3,.62+.38*cos(e.y*3.),over),b=rim.y*mix(.3,.62+.38*cos(e.x*3.),1.-over);
+ float slub=a>b?hs(vec2(i.x,1.))*.6+ns(vec2(i.x*7.,q.y*.09))*.4:hs(vec2(i.y,5.))*.6+ns(vec2(q.x*.09,i.y*7.))*.4;
+ float far=smoothstep(.35,1.1,max(fwidth(q.x),fwidth(q.y)));
+ float s=mix(.42+.66*max(a,b),.86,far)*(.82+.3*slub);
+ float x=abs(p.x);float band=step(abs(x-1.),.028)+step(abs(x-1.065),.009);
+ vec3 c=mix(base,vec3(.7,.27,.42),band*(a>b?.85:.45));
+ return c*s*(.9+.2*fb(p*vec2(2.2,1.6)));}
 void main(){
  vec3 n=normalize(N);vec3 al=base;float gl=0.;
  if(!gl_FrontFacing&&mat==1)n=-n;
  if(mat==0){
   if(desk==1){float r=fb(vec2(P.x*1.1,P.y*9.));float g=fb(vec2(P.x*3.,P.y*60.));al=base*(.62+.62*r)*(.86+.26*g);float pl=abs(fract(P.y*1.35+.2)-.5);al*=mix(.5,1.,smoothstep(.0,.012,.5-pl));}
-  else if(desk==2){vec2 q=P.xy*150.;al=base*(.86+.16*sin(q.x)*sin(q.y)+.12*fb(P.xy*40.));}
+  else if(desk==2)al=linen(P.xy);
   else al=base*(.92+.14*fb(P.xy*70.));
   vec2 c=P.xy-box.xy+normalize(P.xy-Lp.xy+.001)*-.035;vec2 d=abs(c)-box.zw;float s=length(max(d,0.))+min(max(d.x,d.y),0.);al*=mix(.22,1.,smoothstep(-.02,.2,s));
  }else if(mat==1){
-  vec2 u=U;vec3 x=gl_FrontFacing?texture(T1,u).rgb:texture(T2,vec2(1.-u.x,u.y)).rgb;
+  vec2 u=U;vec3 x=gl_FrontFacing?texture(T1,u,-.5).rgb:texture(T2,vec2(1.-u.x,u.y),-.5).rgb;
+  float sat=max(x.r,max(x.g,x.b))-min(x.r,min(x.g,x.b));x=pow(x,vec3(1.+.6*(1.-smoothstep(.06,.22,sat))));
   if(dark>.5){float l=dot(x,vec3(.3,.59,.11));vec3 ch=x-l;x=vec3(.105,.09,.105)+(1.-l)*vec3(.8,.77,.79)+ch*.75;}else x*=paper;
-  float fib=fb(u*vec2(240.*asp,240.));al=x*(.965+.05*fib);
+  float fib=fb(u*vec2(240.*asp,240.));al=x*(.98+.03*fib);
   al*=mix(.62,1.,smoothstep(0.,.1,max(abs(P.x),(P.z-.09)*2.)));gl=.0;
  }else if(mat==2){al=base*(.88+.2*fb(P.xy*vec2(120.,130.)));gl=.12;}
  else{float s=ns(vec2(U.x*3.,U.y*260.));vec3 pp=dark>.5?vec3(.2,.18,.2):paper*.93;al=pp*(.72+.3*s);}
  vec3 d=Lp-P;float r=length(d);d/=r;float dn=dot(n,d);float nl=dn>0.?dn:(mat==1?-dn*.55:0.);nl=mix(nl,1.,.22);float at=1./(1.+r*r*.9);
- float w=pat(P.xy);vec3 c=al*(Am+Lc*Li*nl*at*w);
+ float w=pat(P.xy);if(mat==1&&kind==4)w=mix(1.,w,.45);vec3 c=al*(Am+Lc*Li*nl*at*w);
  c+=gl*Lc*pow(max(dot(reflect(-d,n),vec3(0,0,1)),0.),18.)*at*Li;
  if(mat!=2)c*=1.-sh.z*smoothstep(sh.x-.12,sh.x+.05,P.x)*(1.-smoothstep(sh.y-.05,sh.y+.12,P.x));
  c=c/(1.+max(c-.82,0.)*.75);O=vec4(c,1.);}`;
@@ -153,12 +177,13 @@ export class Book {
     );
   }
 
-  async open(pdf, bytes, password, page) {
+  async open(pdf, bytes, password, page, title) {
     this.close();
     Object.assign(this, {
       pdf,
       src: bytes,
       password,
+      title,
       n: pdf.numPages,
       on: true,
       tex: new Map(),
@@ -200,6 +225,16 @@ export class Book {
     this.tex = null;
     this.host.querySelectorAll('.pill,#lights,#glass').forEach((e) => e.remove());
   }
+  get sharp() {
+    const own = Math.min(devicePixelRatio, 2),
+      room = Math.sqrt(9e6 / (this.host.clientWidth * this.host.clientHeight || 1));
+    return this.weak ? own : Math.max(own, Math.min(2, room));
+  }
+  pace(dt) {
+    if (this.weak || document.hidden) return;
+    this.slow = dt > 0.045 ? (this.slow || 0) + 1 : 0;
+    if (this.slow > 24) this.weak = this.redraw = true;
+  }
   get current() {
     const k = this.k + (this.turnv?.goal ? this.turnv.d : 0);
     return Math.max(1, Math.min(this.n, k * 2));
@@ -217,10 +252,7 @@ export class Book {
     return (t.job = (async () => {
       const p = await pdf.getPage(n),
         v1 = p.getViewport({ scale: 1 }),
-        H = Math.min(
-          2200,
-          Math.max(1100, Math.round(this.host.clientHeight * Math.min(devicePixelRatio, 2) * 1.35)),
-        ),
+        H = Math.min(2400, Math.max(1100, Math.round(this.host.clientHeight * this.sharp * 1.15))),
         W = Math.round(H * this.a),
         s = Math.min(W / v1.width, H / v1.height),
         vp = p.getViewport({ scale: s, offsetX: (W - v1.width * s) / 2, offsetY: (H - v1.height * s) / 2 });
@@ -231,6 +263,10 @@ export class Book {
       await p.render({ canvas: c, canvasContext: g, viewport: vp, background: 'rgba(0,0,0,0)' }).promise;
       if (!this.tex || this.pdf !== pdf) return null;
       Object.assign(t, { base: c, vp, s, W, H });
+      p.getTextContent().then(
+        (x) => (t.text = x),
+        () => {},
+      );
       t.view = h('canvas', { width: W, height: H });
       this.paint(t);
       return t;
@@ -242,8 +278,66 @@ export class Book {
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
     g.drawImage(t.base, 0, 0);
-    for (const s of live ? [...this.strokes, live] : this.strokes) if (s.n === t.n) this.ink(g, t, s);
+    for (const s of this.strokes.concat(live || [])) if (s.n === t.n) this.ink(g, t, s);
+    if (this.hooks.marked(t.n)) this.ribbon(g, t);
     this.upload(t);
+  }
+  ribbon(g, { n, W, H }) {
+    const w = W * 0.04,
+      x = n % 2 ? W * 0.9 : W * 0.06,
+      y = H * 0.085;
+    g.fillStyle = '#d6336c';
+    g.beginPath();
+    g.moveTo(x, 0);
+    g.lineTo(x + w, 0);
+    g.lineTo(x + w, y);
+    g.lineTo(x + w / 2, y - w * 0.55);
+    g.lineTo(x, y);
+    g.fill();
+  }
+  lines(t) {
+    if (!t.lines && t.text) t.lines = readLines(t.text, t.vp, t.base);
+    return t.lines || [];
+  }
+  bars(t, list) {
+    const o = this.opt(this.tool),
+      group = {};
+    return list.map(({ a, b, top, bottom }) => {
+      const pad = (bottom - top) * 0.05,
+        at = (x, y) => t.vp.convertToPdfPoint(x, y),
+        l = a - pad,
+        r = b + pad,
+        y = (top + bottom) / 2;
+      return {
+        n: t.n,
+        k: 'mark',
+        c: o.c,
+        o: TOOLS[this.tool][4],
+        w: (bottom - top) / t.s,
+        p: [at(l, y), at(r, y)],
+        quad: [at(l, top), at(r, top), at(l, bottom), at(r, bottom)].flat(),
+        group,
+      };
+    });
+  }
+  sweep(A, q, word) {
+    const t = A.t,
+      x = q.u * t.W,
+      y = (1 - q.Y) * t.H;
+    if (A.from) {
+      const list = word ? wordAt(A.lines, A.from) : boxes(A.lines, A.from, caret(A.lines, x, y));
+      A.bars = this.bars(t, list);
+    } else {
+      const h = (this.opt(this.tool).w * t.s) / 2;
+      A.bars =
+        Math.abs(x - A.x) < 3
+          ? []
+          : this.bars(t, [{ a: Math.min(x, A.x), b: Math.max(x, A.x), top: A.y - h, bottom: A.y + h }]);
+    }
+  }
+  refresh() {
+    this.tex?.forEach((t) => this.paint(t));
+    this.trayState();
   }
   ink(g, t, s) {
     g.save();
@@ -516,7 +610,7 @@ export class Book {
       u = this.u,
       W = this.host.clientWidth,
       H = this.host.clientHeight,
-      dpr = Math.min(devicePixelRatio, 2),
+      dpr = this.sharp,
       a = this.a;
     if (!W || !H) return;
     if (this.cv.width !== Math.round(W * dpr) || this.cv.height !== Math.round(H * dpr)) {
@@ -529,10 +623,10 @@ export class Book {
     const fv = 0.5,
       as = W / H,
       tilt = 0.2,
-      dist = Math.max(1.3 / (2 * Math.tan(fv / 2)), (a * 2.16) / (2 * Math.tan(fv / 2) * as)) / this.zoomv,
+      dist = Math.max(1.19 / (2 * Math.tan(fv / 2)), (a * 2.16) / (2 * Math.tan(fv / 2) * as)) / this.zoomv,
       c = Math.cos(tilt),
       s = -Math.sin(tilt),
-      cy = 0.5 - 0.06 / this.zoomv + this.pan[1],
+      cy = 0.5 - 0.03 / this.zoomv + this.pan[1],
       cx = this.pan[0];
     const V = [1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, -cx, -cy * c, -cy * s - dist, 1];
     this.M = m4(persp(fv, as, 0.05, 30), V);
@@ -715,6 +809,7 @@ export class Book {
       const t = this.turnv,
         dt = Math.min(0.12, (now - (this.last || now)) / 1000);
       this.last = now;
+      this.pace(dt);
       if (t?.auto) {
         const slow = matchMedia('(prefers-reduced-motion: reduce)').matches ? 9 : 1;
         t.s = Math.min(1, t.s + (dt * slow * t.speed) / t.time);
@@ -773,6 +868,14 @@ export class Book {
         this.act = { k: 'erase', gone: [] };
         return this.erase(q);
       }
+      if (MARKER.test(this.tool)) {
+        const x = q.u * q.t.W,
+          y = (1 - q.Y) * q.t.H,
+          lines = this.lines(q.t);
+        this.act = { k: 'sweep', t: q.t, x, y, cx: e.clientX, cy: e.clientY, lines, bars: [] };
+        this.act.from = caret(lines, x, y, q.t.H * 0.018);
+        return;
+      }
       const o = this.opt(this.tool);
       this.act = {
         k: 'ink',
@@ -821,6 +924,14 @@ export class Book {
           A.raf = 0;
           if (this.act === A) this.paint(A.t, A.s);
         });
+    } else if (A.k === 'sweep') {
+      if (q.n !== A.t.n || (!A.moved && Math.hypot(e.clientX - A.cx, e.clientY - A.cy) < 4)) return;
+      A.moved = true;
+      this.sweep(A, q);
+      A.raf ||= requestAnimationFrame(() => {
+        A.raf = 0;
+        if (this.act === A) this.paint(A.t, A.bars);
+      });
     } else if (A.k === 'erase') this.erase(q);
     else if (A.k === 'pan') {
       if (Math.hypot(e.clientX - A.x, e.clientY - A.y) > 5) A.d = 0;
@@ -858,13 +969,10 @@ export class Book {
     if (!A) return;
     if (A.k === 'ink') {
       if (A.s.p.length < 2) A.s.p.push([A.s.p[0][0] + 0.3, A.s.p[0][1]]);
-      this.strokes.push(A.s);
-      this.undos.push({ add: [A.s] });
-      this.redos = [];
-      this.dirty = true;
-      this.paint(A.t);
-      this.trayState();
-      this.hooks.ui();
+      this.commit(A.t, [A.s]);
+    } else if (A.k === 'sweep') {
+      if (!A.moved && A.from) this.sweep(A, this.hit(e), true);
+      if (A.bars.length) this.commit(A.t, A.bars);
     } else if (A.k === 'erase') {
       if (A.gone.length) {
         this.undos.push({ del: A.gone });
@@ -876,6 +984,15 @@ export class Book {
       if (!A.moved) return this.turn(A.d, A.top);
       if (this.turnv) this.play(this.turnv.u > 0.3 ? 1 : 0);
     } else if (A.k === 'pan' && A.d) this.turn(A.d, A.top);
+  }
+  commit(t, add) {
+    this.strokes.push(...add);
+    this.undos.push({ add });
+    this.redos = [];
+    this.dirty = true;
+    this.paint(t);
+    this.trayState();
+    this.hooks.ui();
   }
   erase(q) {
     if (!q.inside || !q.t?.vp) return;
@@ -892,8 +1009,11 @@ export class Book {
           }),
       );
     if (!hit.length) return;
-    this.strokes = this.strokes.filter((s) => !hit.includes(s));
-    this.act.gone.push(...hit);
+    const gone = this.strokes.filter(
+      (s) => hit.includes(s) || hit.some((o) => o.group && o.group === s.group),
+    );
+    this.strokes = this.strokes.filter((s) => !gone.includes(s));
+    this.act.gone.push(...gone);
     this.paint(q.t);
   }
   step(from, to) {
@@ -934,14 +1054,17 @@ export class Book {
   chrome() {
     const B = (i, t, fn, id) =>
       h('button', { title: t, 'aria-label': t, html: icon(i), onclick: fn, ...(id ? { 'data-k': id } : {}) });
+    const rubber = B('eraser', 'Borracha', () => this.pick(this.tool === 'erase' ? null : 'erase'), 'erase');
+    rubber.classList.add('tool');
+    rubber.innerHTML = art('eraser');
     this.lbl = h('button', { class: 'n', title: 'Ir para página', onclick: () => this.slider() });
     this.host.append(
+      h('div', { class: 'pill', id: 'btitle', title: this.title }, this.title),
       h(
         'div',
         { class: 'pill', id: 'btop' },
         B('glass', 'Lupa', () => this.lensToggle(), 'lens'),
         B('lamp', 'Luz e ambiente', () => this.lights()),
-        B('flag', 'Marcar página', () => this.hooks.mark()),
         B('full', 'Tela cheia', () =>
           document.fullscreenElement ? document.exitFullscreen() : this.host.requestFullscreen(),
         ),
@@ -952,21 +1075,29 @@ export class Book {
         B('prev', 'Página anterior', () => this.turn(-1)),
         this.lbl,
         B('next', 'Próxima página', () => this.turn(1)),
+        B(
+          'flag',
+          'Marcar esta página',
+          () => this.hooks.mark(this.spread().find((n) => this.hooks.marked(n)) || this.current),
+          'flag',
+        ),
+        B('hand', 'Folhear', () => this.pick(null), 'none'),
         ...Object.entries(TOOLS).map(([k, t]) => {
           const b = B(
             t[0],
-            t[1] + ' (clique de novo para cor e espessura)',
+            t[1] +
+              (MARKER.test(k) ? ': arraste sobre o texto ou clique numa palavra. ' : '. ') +
+              'Clique de novo para trocar a cor',
             () => (this.tool === k ? this.inkBox(k) : this.pick(k)),
             k,
           );
-          b.style.position = 'relative';
-          b.append(h('span', { class: 'c', style: { background: this.opt(k).c } }));
+          b.classList.add('tool');
+          b.innerHTML = art(t[0]);
           return b;
         }),
-        B('eraser', 'Borracha', () => this.pick(this.tool === 'erase' ? null : 'erase'), 'erase'),
+        rubber,
         B('undo', 'Desfazer', () => this.undo(), 'undo'),
         B('redo', 'Refazer', () => this.redo(), 'redo'),
-        B('hand', 'Folhear', () => this.pick(null), 'none'),
       ),
     );
     this.label();
@@ -976,7 +1107,7 @@ export class Book {
   pick(k) {
     this.tool = k;
     $('#lights')?.remove();
-    this.cv.style.cursor = k ? 'crosshair' : '';
+    this.cv.style.cursor = MARKER.test(k || '') ? 'text' : k ? 'crosshair' : '';
     this.trayState();
     this.wake();
   }
@@ -988,9 +1119,19 @@ export class Book {
     );
     t.querySelector('[data-k=undo]').disabled = !this.undos.length;
     t.querySelector('[data-k=redo]').disabled = !this.redos.length;
-    Object.keys(TOOLS).forEach((k) => (t.querySelector(`[data-k=${k}] .c`).style.background = this.opt(k).c));
+    Object.keys(TOOLS).forEach((k) =>
+      t.querySelector(`[data-k=${k}]`).style.setProperty('--ink', this.opt(k).c),
+    );
+    const flag = t.querySelector('[data-k=flag]'),
+      marked = this.spread().some((n) => this.hooks.marked(n));
+    flag.classList.toggle('on', marked);
+    flag.title = marked ? 'Tirar marca-página' : 'Marcar esta página';
+  }
+  spread() {
+    return [this.k * 2, this.k * 2 + 1].filter((n) => n > 0 && n <= this.n);
   }
   label() {
+    if ($('#btray')) this.trayState();
     const l = this.k * 2,
       r = l + 1;
     this.lbl.textContent =
@@ -1040,11 +1181,11 @@ export class Book {
             }),
           ),
         ),
-        h('h4', {}, 'Espessura'),
+        h('h4', {}, MARKER.test(k) ? 'Espessura fora do texto' : 'Espessura'),
         h('input', {
           type: 'range',
           min: 0.5,
-          max: k === 'mark' ? 24 : 8,
+          max: MARKER.test(k) ? 24 : 8,
           step: 0.5,
           value: o.w,
           oninput: (e) => {
@@ -1202,9 +1343,10 @@ export class Book {
         ctx.register(
           ctx.obj({
             Type: 'Annot',
-            Subtype: 'Ink',
             Rect: R,
-            InkList: [s.p.flat()],
+            ...(s.quad
+              ? { Subtype: 'Highlight', QuadPoints: s.quad }
+              : { Subtype: 'Ink', InkList: [s.p.flat()] }),
             C,
             CA: s.o,
             BS: { W: s.w },

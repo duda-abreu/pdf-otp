@@ -412,9 +412,10 @@ async function setMode(m, fresh) {
           S.meta.loc = { p };
           saveMeta();
         },
-        mark: toggleMark,
+        mark: (p) => toggleMark(p),
+        marked: (p) => !!S.meta.marks?.some((m) => m.p === p),
       });
-      await book.open(S.pdf, S.bytes, S.password, page);
+      await book.open(S.pdf, S.bytes, S.password, page, shortTitle());
     }
   } catch (e) {
     console.error(e);
@@ -807,6 +808,7 @@ async function fillSide() {
   marks();
 }
 function marks() {
+  if (S.mode === 'book') book?.refresh();
   $('#marks').replaceChildren(
     h('button', { onclick: toggleMark, style: { marginBottom: '8px' } }, 'Marcar página atual'),
     ...(S.meta.marks || [])
@@ -842,18 +844,23 @@ function marks() {
       ),
   );
 }
-async function toggleMark() {
-  const p = curPage(),
+const shortTitle = () =>
+  (S.meta.title || S.name)
+    .replace(/^Microsoft \w+ - /, '')
+    .replace(/\.(pdf|docx?|pptx?|xlsx?|html?|tex|dvi|odt)$/i, '');
+async function toggleMark(page) {
+  const quick = page > 0,
+    p = quick ? page : curPage(),
     l = (S.meta.marks ||= []),
     i = l.findIndex((m) => m.p === p);
   if (i >= 0) {
     l.splice(i, 1);
-    toast('Marcador removido');
+    if (!quick) toast('Marcador removido');
   } else {
-    const n = await ask('Marcar página ' + p, 'Nome do marcador', 'Página ' + p);
+    const n = quick ? 'Página ' + p : await ask('Marcar página ' + p, 'Nome do marcador', 'Página ' + p);
     if (!n) return;
     l.push({ p, n });
-    toast('Página marcada');
+    if (!quick) toast('Página marcada');
   }
   marks();
   saveMeta();

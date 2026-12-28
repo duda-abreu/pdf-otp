@@ -863,10 +863,52 @@ body.app:not(.has) #bar button:disabled {
   padding: 6px 12px;
   font-variant-numeric: tabular-nums;
 }
+#btray .tool {
+  align-self: flex-end;
+  height: 40px;
+  padding: 0 4px;
+  border-radius: 8px 8px 0 0;
+  overflow: hidden;
+  margin-bottom: -5px;
+}
+#btray .art {
+  width: 27px;
+  height: 38px;
+  stroke: none;
+  fill: none;
+  transform: translateY(9px);
+  transition: transform 0.16s;
+}
+#btray .tool:hover .art {
+  transform: translateY(5px);
+}
+#btray .tool.on {
+  background: var(--hv);
+  box-shadow: inset 0 -3px var(--ac);
+}
+#btray .tool.on .art {
+  transform: translateY(1px);
+}
+#btray [data-k='flag'].on svg {
+  fill: currentColor;
+}
 #btray {
   left: 50%;
   bottom: 16px;
   transform: translateX(-50%);
+}
+#btitle {
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  display: block;
+  max-width: min(46%, 520px);
+  padding: 9px 18px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 #btop {
   right: 14px;
