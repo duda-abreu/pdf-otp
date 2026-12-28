@@ -53,19 +53,60 @@ function fit(line, ink) {
   });
 }
 
+const FRAMES = {
+  0: (W, H) => [[1, 0, 0, 1, 0, 0], W, H],
+  90: (W, H) => [[0, -1, 1, 0, 0, W], H, W],
+  180: (W, H) => [[-1, 0, 0, -1, W, H], W, H],
+  270: (W, H) => [[0, 1, -1, 0, H, 0], H, W],
+};
+const put = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+const inverse = ([a, b, c, d, e, f]) => {
+  const k = a * d - b * c;
+  return [d / k, -b / k, -c / k, a / k, (c * f - d * e) / k, (b * e - a * f) / k];
+};
+const side = (m) => {
+  const deg = (Math.atan2(m[1], m[0]) * 180) / Math.PI,
+    near = Math.round(deg / 90) * 90;
+  return Math.abs(deg - near) < 3 ? (near + 360) % 360 : null;
+};
+
 export function readLines(text, vp, canvas) {
-  const { width: W, height: H } = canvas,
-    { data } = canvas.getContext('2d').getImageData(0, 0, W, H),
+  const groups = {};
+  for (const it of text.items) {
+    const r = side(mul(vp.transform, it.transform));
+    if (r !== null) (groups[r] ||= []).push(it);
+  }
+  return Object.entries(groups).flatMap(([r, items]) => {
+    if (!items.some((i) => i.str.trim())) return [];
+    const [m, W, H] = FRAMES[r](canvas.width, canvas.height),
+      back = inverse(m),
+      lines = straight(items, text.styles, mul(m, vp.transform), vp.scale, canvas, m, W, H);
+    for (const l of lines) {
+      l.to = (x, y) => put(m, x, y);
+      l.from = (x, y) => put(back, x, y);
+    }
+    return lines;
+  });
+}
+
+function straight(items, styles, base, scale, canvas, turn, W, H) {
+  let g = canvas.getContext('2d');
+  if (turn[0] !== 1) {
+    g = Object.assign(document.createElement('canvas'), { width: W, height: H }).getContext('2d');
+    g.setTransform(...turn);
+    g.drawImage(canvas, 0, 0);
+  }
+  const { data } = g.getImageData(0, 0, W, H),
     ruler = document.createElement('canvas').getContext('2d'),
     lines = [];
   let line = null,
     word = 0,
     open = false;
-  for (const it of text.items) {
+  for (const it of items) {
     if (!it.str) continue;
-    const m = mul(vp.transform, it.transform),
+    const m = mul(base, it.transform),
       h = Math.hypot(m[2], m[3]),
-      w = it.width * vp.scale;
+      w = it.width * scale;
     if (!it.str.trim()) {
       open = false;
       continue;
@@ -80,7 +121,7 @@ export function readLines(text, vp, canvas) {
       open = false;
     } else if (x - line.end > h * 0.15) open = false;
     if (h > line.h) Object.assign(line, { h, y });
-    ruler.font = `${h}px ${text.styles[it.fontName]?.fontFamily || 'serif'}`;
+    ruler.font = `${h}px ${styles[it.fontName]?.fontFamily || 'serif'}`;
     const all = [...it.str],
       full = ruler.measureText(it.str).width || 1;
     let sofar = '';
@@ -93,7 +134,7 @@ export function readLines(text, vp, canvas) {
       }
       if (!open && line.chars.length) word++;
       open = true;
-      line.chars.push({ a, b: x + (ruler.measureText(sofar).width / full) * w, word });
+      line.chars.push({ ch, a, b: x + (ruler.measureText(sofar).width / full) * w, word });
     }
     line.end = x + w;
   }
@@ -109,8 +150,10 @@ export function caret(lines, x, y, reach = Infinity) {
   let best = null,
     far = reach;
   lines.forEach((l, i) => {
-    const dy = Math.max(l.top - y, y - l.bottom, 0),
-      dx = Math.max(l.chars[0].a - x, x - l.chars.at(-1).b, 0),
+    if (!l.chars.length) return;
+    const [u, v] = l.to(x, y),
+      dy = Math.max(l.top - v, v - l.bottom, 0),
+      dx = Math.max(l.chars[0].a - u, u - l.chars.at(-1).b, 0),
       d = dy + dx * 0.15;
     if (d < far) {
       far = d;
@@ -118,10 +161,11 @@ export function caret(lines, x, y, reach = Infinity) {
     }
   });
   if (best === null) return null;
-  const { chars } = lines[best];
-  let at = chars.findIndex((c) => x < (c.a + c.b) / 2);
+  const { chars } = lines[best],
+    [u] = lines[best].to(x, y);
+  let at = chars.findIndex((c) => u < (c.a + c.b) / 2);
   if (at < 0) at = chars.length;
-  const on = chars.findIndex((c) => x <= c.b);
+  const on = chars.findIndex((c) => u <= c.b);
   return { line: best, at, word: chars[on < 0 ? chars.length - 1 : on].word };
 }
 
@@ -132,7 +176,8 @@ export function boxes(lines, p, q) {
     const l = lines[i],
       from = i === p.line ? p.at : 0,
       to = i === q.line ? q.at : l.chars.length;
-    if (to > from) out.push({ a: l.chars[from].a, b: l.chars[to - 1].b, top: l.top, bottom: l.bottom });
+    if (to > from)
+      out.push({ a: l.chars[from].a, b: l.chars[to - 1].b, top: l.top, bottom: l.bottom, from: l.from });
   }
   return out;
 }

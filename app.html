@@ -42,8 +42,9 @@
         ><button data-a="spread" title="Duas páginas"></button>
       </div>
       <div class="seg" role="tablist" aria-label="Modo">
-        <button role="tab" data-mode="read">Ler</button><button role="tab" data-mode="edit">Editar</button
-        ><button role="tab" data-mode="book">Livro</button>
+        <button role="tab" data-mode="read">Ler</button
+        ><button role="tab" data-mode="flow" title="Texto ajustado à janela">Texto</button
+        ><button role="tab" data-mode="edit">Editar</button><button role="tab" data-mode="book">Livro</button>
       </div>
       <div class="g" id="ann">
         <button data-a="cursor" title="Selecionar texto"></button
@@ -77,11 +78,13 @@
       <aside id="side" hidden>
         <nav class="tabs" role="tablist">
           <button data-t="thumbs">Páginas</button><button data-t="outline">Sumário</button
-          ><button data-t="marks">Marcadores</button><button data-t="files">Anexos</button>
+          ><button data-t="marks">Marcadores</button><button data-t="notes">Destaques</button
+          ><button data-t="files">Anexos</button>
         </nav>
         <div id="thumbs" class="pane"></div>
         <div id="outline" class="pane" hidden></div>
         <div id="marks" class="pane" hidden></div>
+        <div id="notes" class="pane" hidden></div>
         <div id="files" class="pane" hidden></div>
       </aside>
       <main id="main">
@@ -89,7 +92,9 @@
           <div id="vc" tabindex="0"><div id="viewer" class="pdfViewer"></div></div>
         </div>
         <div id="editor" hidden></div>
+        <div id="flow" tabindex="0" hidden></div>
         <div id="book" hidden></div>
+        <button id="back" hidden></button>
         <section id="home" hidden></section>
       </main>
     </div>

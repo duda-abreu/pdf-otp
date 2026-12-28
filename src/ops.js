@@ -722,6 +722,30 @@ export async function analyse(pdf, n, pics) {
   }
   return out;
 }
+export async function emptiness(pdf, n) {
+  const p = await pdf.getPage(n),
+    text = (await p.getTextContent()).items
+      .map((i) => i.str)
+      .join('')
+      .trim(),
+    v = p.getViewport({ scale: 1 }),
+    c = await renderPage(pdf, n, Math.min(2, 900 / Math.max(v.width, v.height)), { annotationMode: 1 }),
+    { width: W, height: H } = c,
+    { data } = c.getContext('2d').getImageData(0, 0, W, H),
+    mx = Math.round(W * 0.03),
+    my = Math.round(H * 0.03),
+    hist = new Uint32Array(256),
+    lum = (i) => (data[i] * 77 + data[i + 1] * 151 + data[i + 2] * 28) >> 8;
+  for (let y = my; y < H - my; y++) for (let x = mx; x < W - mx; x++) hist[lum((y * W + x) * 4)]++;
+  const paper = hist.indexOf(Math.max(...hist)),
+    total = (W - 2 * mx) * (H - 2 * my);
+  let ink = 0;
+  hist.forEach((q, i) => {
+    if (Math.abs(i - paper) > 45) ink += q;
+  });
+  c.width = 0;
+  return { text, ink: ink / total };
+}
 export async function bare(pdf, n, scale) {
   const p = await pdf.getPage(n),
     vp = p.getViewport({ scale }),

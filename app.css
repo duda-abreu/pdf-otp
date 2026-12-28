@@ -1079,3 +1079,241 @@ body.app:not(.has) #bar button:disabled {
 .pdfViewer .page.loadingIcon::after {
   background: none;
 }
+#flow {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  outline: none;
+  background: var(--bg);
+}
+#flow article {
+  margin: 0 auto;
+  padding: 24px clamp(18px, 4vw, 48px) 40vh;
+  overflow-wrap: anywhere;
+}
+#flow section {
+  padding-bottom: 1.2em;
+}
+#flow section > small {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 1.4em 0 1em;
+  padding-top: 8px;
+  border-top: 1px solid var(--ln);
+  color: var(--mu);
+  font: 12px var(--mono);
+}
+#flow small button,
+.off button {
+  background: none;
+  padding: 3px 8px;
+  color: var(--chipt);
+}
+#flow p {
+  margin: 0 0 0.9em;
+}
+#flow .bl {
+  padding-left: 1.3em;
+  text-indent: -1.3em;
+}
+#flow .c {
+  text-align: center;
+}
+#flow h2,
+#flow h3,
+#flow h4 {
+  line-height: 1.25;
+  margin: 1.3em 0 0.5em;
+  font-size: 1.15em;
+}
+#flow h2 {
+  font-size: 1.6em;
+}
+#flow h3 {
+  font-size: 1.32em;
+}
+#flow img,
+#flow canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1.2em auto;
+  border-radius: 4px;
+  background: #fff;
+}
+#flow .tb {
+  overflow-x: auto;
+  margin: 1em 0;
+}
+#flow table {
+  border-collapse: collapse;
+  font-size: 0.85em;
+  overflow-wrap: normal;
+}
+#flow td {
+  border: 1px solid var(--ln);
+  padding: 5px 9px;
+  vertical-align: top;
+}
+#flow .wait {
+  height: 70vh;
+}
+#flow .off {
+  color: var(--mu);
+  font-size: 15px;
+}
+[data-page='sepia'] #flow {
+  background: #f3e8d2;
+  color: #3d3024;
+  --ln: #dccbaa;
+  --mu: #7a6750;
+  --chipt: #8a3a5f;
+}
+#peek {
+  position: fixed;
+  z-index: 70;
+  background: var(--bar);
+  border: 1px solid var(--ln);
+  border-radius: 12px;
+  box-shadow: var(--sh);
+  overflow: hidden;
+}
+#peek header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px 7px 14px;
+}
+#peek header span {
+  flex: 1;
+  color: var(--mu);
+}
+#peek .pv {
+  overflow: hidden scroll;
+  background: #fff;
+  outline-offset: -2px;
+}
+#peek .pg {
+  position: relative;
+}
+#peek canvas {
+  display: block;
+  height: auto;
+}
+#peek i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: #efa3c6;
+  opacity: 0.35;
+  mix-blend-mode: multiply;
+}
+[data-page='escuro'] #peek .pg {
+  filter: invert(0.9) hue-rotate(180deg);
+}
+#back {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  z-index: 25;
+  padding: 9px 16px;
+  background: var(--bar);
+  border: 1px solid var(--ln);
+  box-shadow: var(--sh);
+}
+.nacts,
+.tones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.nacts button,
+.tones button {
+  padding: 5px 9px;
+  font-size: 13px;
+}
+.tones .on:not(.dot) {
+  background: var(--chip);
+  color: var(--chipt);
+}
+.nt {
+  border-left: 4px solid;
+  margin-bottom: 14px;
+  padding-left: 8px;
+  font-size: 13px;
+}
+.nt .tx {
+  font-weight: 400;
+  border: 0;
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  padding: 2px 4px;
+  overflow-wrap: anywhere;
+}
+.nt .tx:hover {
+  background: var(--hv);
+}
+.nt small {
+  display: block;
+  color: var(--mu);
+}
+.nt p {
+  margin: 4px;
+}
+.nt .mine {
+  color: var(--tx);
+  font-style: italic;
+}
+.nt .add {
+  border: 0;
+  background: none;
+  color: var(--mu);
+  padding: 2px 4px;
+  font-size: 12px;
+}
+.nt .add:hover {
+  color: var(--tx);
+}
+.lost {
+  margin-bottom: 34px;
+  max-width: 720px;
+}
+.lost h2 {
+  font-size: 19px;
+  margin: 0 0 8px;
+}
+.lost > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--ln);
+}
+.lost b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lost span {
+  color: var(--mu);
+}
+.dlg .ck {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dlg .note {
+  color: var(--mu);
+  margin: 10px 0 0;
+}
+#side:has(#notes:not([hidden])) {
+  width: 320px;
+}

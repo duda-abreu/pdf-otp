@@ -394,6 +394,152 @@ export const TOOLS = [
     },
   },
   {
+    id: 'vazias',
+    cat: 'org',
+    name: 'Tirar páginas vazias',
+    desc: 'Acha e remove folhas em branco, até de digitalização',
+    accept: PDF,
+    multi: 1,
+    flow: 1,
+    opts: [
+      {
+        k: 'how',
+        label: 'Contar como vazia',
+        type: 'select',
+        def: 'n',
+        of: [
+          ['e', 'Só totalmente em branco'],
+          ['n', 'Em branco, com poeira leve'],
+          ['s', 'Digitalização suja ou com sombra'],
+        ],
+      },
+      { k: 'num', label: 'Tirar também páginas só com o número', type: 'check' },
+    ],
+    run: each(async (f, o, c) => {
+      const j = await O.js(f),
+        gone = [];
+      for (let n = 1; n <= j.numPages; n++) {
+        c.tick(`Página ${n} de ${j.numPages}`);
+        const { text, ink } = await O.emptiness(j, n),
+          number = o.num && /^\W*\d{1,4}\W*$/.test(text);
+        if (number ? ink < 0.004 : !text && ink <= { e: 0, n: 0.0008, s: 0.006 }[o.how]) gone.push(n - 1);
+      }
+      if (!gone.length) {
+        c.warn(`${f.name}: nenhuma página vazia`);
+        return { name: f.name, data: f, src: f };
+      }
+      if (gone.length === j.numPages) throw new Error(`${f.name}: todas as páginas parecem vazias`);
+      const d = await O.load(f);
+      gone.toReversed().forEach((i) => d.removePage(i));
+      O.gc(d);
+      c.warn(
+        `${f.name}: ${gone.length > 1 ? 'tirei as páginas' : 'tirei a página'} ${gone.map((i) => i + 1).join(', ')}`,
+      );
+      return pdf(f, d, '_sem_vazias');
+    }),
+  },
+  {
+    id: 'intercalar',
+    cat: 'org',
+    name: 'Intercalar frente e verso',
+    desc: 'Junta frentes e versos digitalizados separados, na ordem certa',
+    accept: PDF,
+    multi: 1,
+    hint: 'Coloque o arquivo das frentes primeiro e o dos versos depois. Com um arquivo só, a primeira metade vira frente e a segunda vira verso.',
+    opts: [{ k: 'rev', label: 'Versos estão do último para o primeiro', type: 'check', def: true }],
+    run: async (fs, o, c) => {
+      if (fs.length > 2) throw new Error('Escolha no máximo 2 arquivos: frentes e versos');
+      const out = await L.PDFDocument.create(),
+        a = await O.load(fs[0]),
+        n = a.getPageCount(),
+        half = Math.ceil(n / 2),
+        all = [...Array(n).keys()];
+      if (fs.length < 2 && n < 2) throw new Error('O arquivo precisa de pelo menos 2 páginas');
+      const b = fs[1] ? await O.load(fs[1]) : a,
+        front = fs[1] ? all : all.slice(0, half),
+        back = fs[1] ? b.getPageIndices() : all.slice(half);
+      if (o.rev) back.reverse();
+      if (front.length !== back.length)
+        c.warn(`${front.length} frentes e ${back.length} versos. Confira o fim do documento.`);
+      const A = await O.append(out, a, front, () => {}),
+        B = await O.append(out, b, back, () => {});
+      for (let i = 0; i < Math.max(A.length, B.length); i++)
+        for (const p of [A[i], B[i]]) if (p) out.addPage(p);
+      return [{ name: `${stem(fs[0].name)}_intercalado.pdf`, data: await O.save(out) }];
+    },
+  },
+  {
+    id: 'poster',
+    cat: 'pag',
+    name: 'Pôster',
+    desc: 'Divide a página em várias folhas para imprimir grande e colar',
+    accept: PDF,
+    multi: 1,
+    hint: 'Imprima em 100%, sem ajustar à página. Corte na linha fina e cole a sobra por baixo.',
+    opts: [
+      { k: 'cols', label: 'Folhas na largura', type: 'number', def: 2 },
+      { k: 'rows', label: 'Folhas na altura', type: 'number', def: 2 },
+      { k: 'size', label: 'Folha', type: 'select', def: 'a4', of: size },
+      { k: 'm', label: 'Margem da impressora (mm)', type: 'number', def: 8 },
+      { k: 'lap', label: 'Sobra para colar (mm)', type: 'number', def: 10 },
+      pages,
+    ],
+    run: each(async (f, o) => {
+      const cols = Math.round(o.cols),
+        rows = Math.round(o.rows);
+      if (!(cols > 0 && rows > 0 && cols * rows > 1 && cols * rows <= 100))
+        throw new Error('Use de 2 a 100 folhas no total');
+      const d = await O.load(f),
+        out = await L.PDFDocument.create(),
+        set = await O.sheets(out, d),
+        font = await out.embedFont(L.StandardFonts.Helvetica),
+        m = Math.max(0, o.m) * MM,
+        lap = Math.max(0, o.lap) * MM;
+      for (const n of O.range(o.pages, d.getPageCount())) {
+        const page = d.getPage(n),
+          v = O.visual(page),
+          area = ([W, H]) => {
+            const w = W - 2 * m,
+              h2 = H - 2 * m,
+              TW = cols * w - (cols - 1) * lap,
+              TH = rows * h2 - (rows - 1) * lap;
+            return { W, H, w, h: h2, TW, TH, s: Math.min(TW / v.w, TH / v.h) };
+          },
+          [sw, sh] = SIZES[o.size],
+          tall = area([sw, sh]),
+          wide = area([sh, sw]),
+          q = tall.s >= wide.s ? tall : wide;
+        if (q.w <= lap || q.h <= lap) throw new Error('Margem e sobra não cabem na folha');
+        for (let r = 0; r < rows; r++)
+          for (let k = 0; k < cols; k++) {
+            const t = out.addPage([q.W, q.H]);
+            t.pushOperators(L.pushGraphicsState(), L.rectangle(m, m, q.w, q.h), L.clip(), L.endPath());
+            O.place(set, page, t, m - k * (q.w - lap), m - (rows - 1 - r) * (q.h - lap), q.TW, q.TH);
+            t.pushOperators(L.popGraphicsState());
+            const line = (x1, y1, x2, y2) =>
+              t.drawLine({
+                start: { x: x1, y: y1 },
+                end: { x: x2, y: y2 },
+                thickness: 0.4,
+                color: L.rgb(0.6, 0.6, 0.6),
+                dashArray: [4, 4],
+              });
+            if (lap && k < cols - 1) line(m + q.w - lap, m, m + q.w - lap, m + q.h);
+            if (lap && r < rows - 1) line(m, m + lap, m + q.w, m + lap);
+            if (m > 14)
+              t.drawText(`Linha ${r + 1}, coluna ${k + 1}`, {
+                x: m,
+                y: m - 10,
+                size: 7,
+                font,
+                color: L.rgb(0.45, 0.45, 0.45),
+              });
+          }
+      }
+      return pdf(f, out, '_poster');
+    }),
+  },
+  {
     id: 'branco',
     cat: 'org',
     name: 'Páginas em branco',

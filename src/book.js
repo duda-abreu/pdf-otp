@@ -1,6 +1,7 @@
 import * as L from '../vendor/pdf-lib.js';
 import { h, icon, store, toast, $ } from './util.js';
 import { f, rgb } from './engine.js';
+import { pdfjs, openPdf } from './pdfjs.js';
 import { readLines, caret, boxes, wordAt } from './lines.js';
 
 const LIGHTS = {
@@ -114,6 +115,25 @@ const m4 = (a, b) => {
 const ease = (x) => x * x * (3 - 2 * x),
   clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
+const frame = ({ p, w }) => {
+  const xs = p.map((q) => q[0]),
+    ys = p.map((q) => q[1]);
+  return [Math.min(...xs) - w, Math.min(...ys) - w, Math.max(...xs) + w, Math.max(...ys) + w];
+};
+const curves = (p) =>
+  p.slice(1, -1).map((q, i) => {
+    const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
+      a = i ? mid(p[i], q) : p[0],
+      b = mid(q, p[i + 2]);
+    return [
+      a[0] + ((q[0] - a[0]) * 2) / 3,
+      a[1] + ((q[1] - a[1]) * 2) / 3,
+      b[0] + ((q[0] - b[0]) * 2) / 3,
+      b[1] + ((q[1] - b[1]) * 2) / 3,
+      ...b,
+    ];
+  });
+
 export class Book {
   constructor(host, hooks) {
     this.host = host;
@@ -207,6 +227,7 @@ export class Book {
       ink: {},
       ...(await store.get('book', {})),
     };
+    this.locked = !!password || !!(await pdf.getPermissions());
     const v = (await pdf.getPage(1)).getViewport({ scale: 1 });
     this.a = v.width / v.height;
     this.k = Math.floor(clamp(page, 1, this.n) / 2);
@@ -221,8 +242,9 @@ export class Book {
   close() {
     this.on = false;
     cancelAnimationFrame(this.raf);
-    this.tex?.forEach((t) => t.gl && this.gl.deleteTexture(t.gl));
+    this.tex?.forEach((t) => this.drop(t));
     this.tex = null;
+    this.sheet = null;
     this.host.querySelectorAll('.pill,#lights,#glass').forEach((e) => e.remove());
   }
   get sharp() {
@@ -261,26 +283,31 @@ export class Book {
       g.fillStyle = '#fff';
       g.fillRect(0, 0, W, H);
       await p.render({ canvas: c, canvasContext: g, viewport: vp, background: 'rgba(0,0,0,0)' }).promise;
-      if (!this.tex || this.pdf !== pdf) return null;
+      if (this.tex?.get(n) !== t) return null;
       Object.assign(t, { base: c, vp, s, W, H });
       p.getTextContent().then(
         (x) => (t.text = x),
         () => {},
       );
-      t.view = h('canvas', { width: W, height: H });
       this.paint(t);
       return t;
     })().catch(() => null));
   }
   paint(t, live) {
     if (!t?.base) return;
-    const g = t.view.getContext('2d');
-    g.globalAlpha = 1;
-    g.globalCompositeOperation = 'source-over';
+    this.upload(t, this.draw(t, live));
+  }
+  draw(t, live) {
+    const over = this.strokes.concat(live || []).filter((s) => s.n === t.n),
+      flag = this.hooks.marked(t.n);
+    if (!over.length && !flag) return t.base;
+    const c = (this.sheet ||= h('canvas'));
+    if (c.width !== t.W || c.height !== t.H) Object.assign(c, { width: t.W, height: t.H });
+    const g = c.getContext('2d');
     g.drawImage(t.base, 0, 0);
-    for (const s of this.strokes.concat(live || [])) if (s.n === t.n) this.ink(g, t, s);
-    if (this.hooks.marked(t.n)) this.ribbon(g, t);
-    this.upload(t);
+    for (const s of over) this.ink(g, t, s);
+    if (flag) this.ribbon(g, t);
+    return c;
   }
   ribbon(g, { n, W, H }) {
     const w = W * 0.04,
@@ -302,9 +329,9 @@ export class Book {
   bars(t, list) {
     const o = this.opt(this.tool),
       group = {};
-    return list.map(({ a, b, top, bottom }) => {
+    return list.map(({ a, b, top, bottom, from = (x, y) => [x, y] }) => {
       const pad = (bottom - top) * 0.05,
-        at = (x, y) => t.vp.convertToPdfPoint(x, y),
+        at = (x, y) => t.vp.convertToPdfPoint(...from(x, y)),
         l = a - pad,
         r = b + pad,
         y = (top + bottom) / 2;
@@ -358,12 +385,12 @@ export class Book {
     g.stroke();
     g.restore();
   }
-  upload(t) {
+  upload(t, view) {
     const gl = this.gl;
     if (!t.gl) t.gl = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t.gl);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, t.view);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, view);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -391,13 +418,18 @@ export class Book {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     return (this.bl = t);
   }
+  drop(t) {
+    if (t.gl) this.gl.deleteTexture(t.gl);
+    if (t.base) t.base.width = 0;
+    t.gl = t.base = null;
+  }
   async need() {
     const c = this.k * 2,
       near = [c, c + 1, c + 2, c + 3, c - 1, c - 2],
       first = Promise.all([this.page(c), this.page(c + 1)]);
     for (const [n, t] of this.tex)
-      if (!near.includes(n) && Math.abs(n - c) > 6 && !this.turnv) {
-        if (t.gl) this.gl.deleteTexture(t.gl);
+      if (!near.includes(n) && !this.turnv) {
+        this.drop(t);
         this.tex.delete(n);
       }
     await first;
@@ -951,11 +983,33 @@ export class Book {
       this.redraw = true;
     }
   }
+  under(e) {
+    const q = this.hit(e);
+    if (!this.on || !q.inside || !q.t?.base || this.turnv || this.act) return null;
+    const lines = this.lines(q.t),
+      at = caret(lines, q.u * q.t.W, (1 - q.Y) * q.t.H, q.t.H * 0.008);
+    if (!at) return null;
+    let text = '',
+      pos = 0;
+    for (let i = Math.max(0, at.line - 1); i <= Math.min(lines.length - 1, at.line + 1); i++) {
+      let word = 0;
+      lines[i].chars.forEach((c, k) => {
+        if (c.word !== word) text += ' ';
+        word = c.word;
+        if (i === at.line && k === at.at) pos = text.length;
+        text += c.ch;
+      });
+      if (i === at.line && at.at >= lines[i].chars.length) pos = text.length;
+      text += ' ';
+    }
+    return { text, at: pos, n: q.n };
+  }
   hover(e) {
     const q = this.hit(e),
       d = q.X > 0 ? 1 : -1,
       free = e.target === this.cv && !this.tool && q.inside && this.canTurn(d);
     if (!this.tool) this.cv.style.cursor = free ? 'pointer' : '';
+    if (!this.tool && !this.turnv) this.hooks.peek?.(e, () => this.under(e));
     if (this.turnv || e.pointerType !== 'mouse') return;
     const edge = free && this.zoomv === 1 && Math.abs(q.X) > this.a * 0.8,
       top = q.Y > 0.5 ? 1 : 0;
@@ -1276,7 +1330,7 @@ export class Book {
     this.glass.style.left = e.clientX - r.left - 115 + 'px';
     this.glass.style.top = e.clientY - r.top - 115 + 'px';
     this.glass.hidden = !q.inside;
-    if (!q.inside || !q.t?.view) return;
+    if (!q.inside || !q.t?.base) return;
     const z =
       (((2 * 230 * 2 * Math.tan(this.cam.fv / 2) * this.cam.dist) / this.host.clientHeight) * q.t.H) /
       2 /
@@ -1286,7 +1340,7 @@ export class Book {
     g.fillRect(0, 0, 460, 460);
     const x = q.u * q.t.W,
       y = (1 - q.Y) * q.t.H;
-    g.drawImage(q.t.view, x - z / 2, y - z / 2, z, z, 0, 0, 460, 460);
+    g.drawImage(this.draw(q.t), x - z / 2, y - z / 2, z, z, 0, 0, 460, 460);
     g.filter = 'none';
     if (!pp[2]) {
       g.globalCompositeOperation = 'multiply';
@@ -1298,6 +1352,7 @@ export class Book {
 
   async bytes() {
     if (!this.strokes.length) return null;
+    if (this.locked) return this.sealed();
     const doc = await L.PDFDocument.load(this.src, {
         password: this.password || undefined,
         updateMetadata: false,
@@ -1306,29 +1361,11 @@ export class Book {
       N = (s) => L.PDFName.of(s);
     for (const s of this.strokes) {
       const pg = doc.getPage(s.n - 1),
-        xs = s.p.map((p) => p[0]),
-        ys = s.p.map((p) => p[1]),
-        m = s.w,
-        R = [Math.min(...xs) - m, Math.min(...ys) - m, Math.max(...xs) + m, Math.max(...ys) + m],
+        R = frame(s),
         C = rgb(s.c).split(' ').slice(0, 3).map(Number),
         mk = s.k === 'mark';
       let d = `/G gs ${rgb(s.c).replace('rg', 'RG')} ${f(s.w)} w ${mk ? 0 : 1} J 1 j ${f(s.p[0][0])} ${f(s.p[0][1])} m `;
-      for (let i = 1; i < s.p.length - 1; i++) {
-        const a = i === 1 ? s.p[0] : [(s.p[i - 1][0] + s.p[i][0]) / 2, (s.p[i - 1][1] + s.p[i][1]) / 2],
-          q = s.p[i],
-          b = [(q[0] + s.p[i + 1][0]) / 2, (q[1] + s.p[i + 1][1]) / 2];
-        d +=
-          [
-            a[0] + ((q[0] - a[0]) * 2) / 3,
-            a[1] + ((q[1] - a[1]) * 2) / 3,
-            b[0] + ((q[0] - b[0]) * 2) / 3,
-            b[1] + ((q[1] - b[1]) * 2) / 3,
-            b[0],
-            b[1],
-          ]
-            .map(f)
-            .join(' ') + ' c ';
-      }
+      for (const c of curves(s.p)) d += c.map(f).join(' ') + ' c ';
       d += `${s.p.at(-1).map(f).join(' ')} l S`;
       const ap = ctx.register(
         ctx.flateStream(d, {
@@ -1357,6 +1394,41 @@ export class Book {
       );
     }
     return doc.save({ updateFieldAppearances: false });
+  }
+  async sealed() {
+    const pdf = await openPdf(this.src, this.password ? { password: this.password } : {}),
+      T = pdfjs.AnnotationEditorType,
+      none = [NaN, NaN, NaN, NaN];
+    try {
+      this.strokes.forEach((s, i) => {
+        const q = s.quad,
+          own = q
+            ? {
+                annotationType: T.HIGHLIGHT,
+                quadPoints: q,
+                outlines: [[q[0], q[1], q[2], q[3], q[6], q[7], q[4], q[5]]],
+              }
+            : {
+                annotationType: T.INK,
+                thickness: s.w,
+                paths: {
+                  lines: [[...none, ...s.p[0], ...curves(s.p).flat(), ...none, ...s.p.at(-1)]],
+                  points: [s.p.flat()],
+                },
+              };
+        pdf.annotationStorage.setValue(`${pdfjs.AnnotationEditorPrefix || 'pdfjs_internal_editor_'}otp${i}`, {
+          ...own,
+          color: [1, 3, 5].map((k) => parseInt(s.c.slice(k, k + 2), 16)),
+          opacity: s.o,
+          rect: frame(s),
+          pageIndex: s.n - 1,
+          rotation: 0,
+        });
+      });
+      return new Uint8Array(await pdf.saveDocument());
+    } finally {
+      pdf.destroy();
+    }
   }
   async finish() {
     const b = await this.bytes();

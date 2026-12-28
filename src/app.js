@@ -16,6 +16,8 @@ import {
   theme,
 } from './util.js';
 import { pdfjs, openPdf, renderPage, toBlob } from './pdfjs.js';
+import * as draft from './draft.js';
+import { Peek, textUnder } from './peek.js';
 const { EventBus, PDFViewer, PDFLinkService, PDFFindController, GenericL10n, LinkTarget } =
   await import('../vendor/pdfjs/pdf_viewer.js');
 const T = pdfjs.AnnotationEditorType,
@@ -56,7 +58,7 @@ const viewer = new PDFViewer({
   annotationEditorHighlightColors: 'yellow=#FFE45C,green=#8BE8A4,blue=#86CBFF,pink=#FF9FCB,red=#FF8A80',
 });
 link.setViewer(viewer);
-let editor, book;
+let editor, book, flow;
 $$('[data-a]').forEach((b) => {
   b.innerHTML = icon({ fprev: 'prev', fnext: 'next', fclose: 'close' }[b.dataset.a] || b.dataset.a);
   b.setAttribute('aria-label', b.title);
@@ -158,7 +160,7 @@ async function pickOpen() {
   const f = await pick('.pdf,application/pdf');
   if (f) openFile(f);
 }
-async function openBytes(bytes, { name, url = null, handle = null, hash } = {}) {
+async function openBytes(bytes, { name, url = null, handle = null, hash, from } = {}) {
   if (S.dirtyNow?.() && !(await sure())) return busy();
   busy(0.5);
   stopRead();
@@ -176,7 +178,16 @@ async function openBytes(bytes, { name, url = null, handle = null, hash } = {}) 
       1,
     );
   }
-  Object.assign(S, { bytes, name, url, handle, saveHandle: null, dirty: false, id: pdf.fingerprints[0] });
+  Object.assign(S, {
+    bytes,
+    name,
+    url,
+    handle,
+    saveHandle: null,
+    dirty: !!from,
+    id: from?.id || pdf.fingerprints[0],
+  });
+  saved = null;
   const info = (await pdf.getMetadata().catch(() => null))?.info || {};
   const old = await store.get('doc:' + S.id, {});
   S.meta = {
@@ -204,9 +215,15 @@ async function openBytes(bytes, { name, url = null, handle = null, hash } = {}) 
         toast('PDF escaneado. Em Editar, dá para transformar em texto.');
     })
     .catch(() => {});
+  $('#back').hidden = true;
   await setMode('read', true);
   fillSide();
   saveMeta();
+  if (from) {
+    await keep();
+    await draft.drop(from.key);
+    toast('Mudanças recuperadas. Salve para guardar no arquivo.');
+  } else await offer();
   if (!S.meta.cover)
     renderPage(pdf, 1, 200 / (await pdf.getPage(1)).getViewport({ scale: 1 }).width)
       .then((c) => {
@@ -215,6 +232,25 @@ async function openBytes(bytes, { name, url = null, handle = null, hash } = {}) 
       })
       .catch(() => {});
   if (cfg.start && cfg.start !== 'read') setMode(cfg.start);
+}
+async function offer() {
+  const d = (await draft.list().catch(() => [])).find((x) => x.id === S.id);
+  if (!d) return;
+  const id = S.id,
+    yes = await dialog(
+      'Recuperar mudanças?',
+      h('p', {}, `Este PDF tem mudanças de ${draft.when(d)} que não foram salvas no arquivo.`),
+      [
+        ['Apagar mudanças', false],
+        ['Recuperar', true, true],
+      ],
+    );
+  if (S.id !== id || yes == null) return;
+  if (yes) {
+    await reload(await draft.bytes(d.key), true, d.page);
+    await keep();
+  }
+  await draft.drop(d.key);
 }
 const load = (bytes) =>
   openPdf(bytes, {
@@ -273,10 +309,18 @@ async function reload(bytes, dirty = true, at) {
   fillSide();
   ui();
 }
-let mt;
+let mt, full;
 const saveMeta = () => {
   clearTimeout(mt);
-  mt = setTimeout(() => S.id && store.set('doc:' + S.id, S.meta).catch(() => {}), 400);
+  mt = setTimeout(
+    () =>
+      S.id &&
+      store.set('doc:' + S.id, S.meta).catch(() => {
+        if (!full) toast('Sem espaço para guardar sua página e marcadores. Tire PDFs antigos da estante.', 1);
+        full = true;
+      }),
+    400,
+  );
 };
 bus.on('updateviewarea', ({ location: l }) => {
   if (S.mode !== 'read' || !S.id || !l) return;
@@ -294,9 +338,10 @@ async function home() {
   if (S.dirtyNow?.() && !(await sure())) return;
   stopRead();
   const docs = await store.docs(),
+    lost = await draft.list().catch(() => []),
     hm = $('#home');
   document.body.classList.remove('has');
-  for (const k of ['reader', 'editor', 'book']) $('#' + k).hidden = true;
+  for (const k of ['reader', 'editor', 'book', 'flow', 'back']) $('#' + k).hidden = true;
   $('#sub').hidden = true;
   $('#side').hidden = true;
   hm.hidden = false;
@@ -317,6 +362,31 @@ async function home() {
       h('button', { html: icon('tools') + 'Ferramentas PDF', onclick: () => openTools() }),
       h('button', { html: icon('gear') + 'Personalizar', onclick: settings }),
     ),
+    lost.length &&
+      h(
+        'div',
+        { class: 'lost' },
+        h('h2', {}, 'Mudanças não salvas'),
+        lost.map((d) =>
+          h(
+            'div',
+            {},
+            h('b', {}, d.title || d.name),
+            h('span', {}, draft.when(d)),
+            h('button', { class: 'pri', onclick: () => rescue(d) }, 'Recuperar'),
+            h(
+              'button',
+              {
+                onclick: async () => {
+                  await draft.drop(d.key);
+                  home();
+                },
+              },
+              'Apagar',
+            ),
+          ),
+        ),
+      ),
     h(
       'div',
       { class: 'shelf' },
@@ -347,6 +417,10 @@ async function home() {
     ),
   );
 }
+async function rescue(d) {
+  await openBytes(await draft.bytes(d.key), { name: d.name, url: d.url, from: d });
+  if (S.id === d.id) goto(d.page);
+}
 async function openDoc(d) {
   if (d.url) return openUrl(d.url);
   const hd = await idb.get('h:' + d.id).catch(() => null);
@@ -359,9 +433,31 @@ async function openDoc(d) {
   pickOpen();
 }
 
+let moving = 0;
 async function setMode(m, fresh) {
+  if (moving && !fresh) return;
+  moving++;
+  try {
+    await change(m, fresh);
+  } finally {
+    moving--;
+  }
+}
+async function leave(from, page) {
+  try {
+    const out = await from.finish();
+    if (out) await reload(out, true, page);
+    return true;
+  } catch (e) {
+    console.error(e);
+    toast('Não consegui aplicar suas mudanças: ' + e.message, 1);
+  }
+}
+async function change(m, fresh) {
   if (!S.pdf || (m === S.mode && !fresh)) return;
   stopRead();
+  peek.hide();
+  $('#back').hidden = true;
   const page = curPage();
   if (S.mode !== 'read' && !fresh) S.meta.loc = { p: page };
   if (!fresh) {
@@ -370,28 +466,24 @@ async function setMode(m, fresh) {
       await new Promise((r) => setTimeout(r, 0));
       await syncReader();
     }
-    if (S.mode === 'edit' && editor) {
-      const out = await editor.finish();
-      if (out) await reload(out, true, page);
-    }
-    if (S.mode === 'book' && book) {
-      const out = await book.finish();
-      if (out) await reload(out, true, page);
-    }
+    if (S.mode === 'edit' && editor && !(await leave(editor, page))) return;
+    if (S.mode === 'book' && book && !(await leave(book, page))) return;
   } else {
     editor?.close();
     book?.close();
   }
+  flow?.close();
   S.mode = m;
   for (const [k, v] of [
     ['reader', 'read'],
     ['editor', 'edit'],
     ['book', 'book'],
+    ['flow', 'flow'],
   ])
     $('#' + k).hidden = v !== m;
   document.body.dataset.mode = m;
   $('#ann').hidden = m !== 'read';
-  $('#zoomg').hidden = m === 'book';
+  $('#zoomg').hidden = m === 'book' || m === 'flow';
   $('#sub').hidden = true;
   $('#sub').replaceChildren();
   try {
@@ -414,8 +506,26 @@ async function setMode(m, fresh) {
         },
         mark: (p) => toggleMark(p),
         marked: (p) => !!S.meta.marks?.some((m) => m.p === p),
+        peek: (e, find) => cfg.peek !== 'nao' && peek.watch(e, find),
       });
       await book.open(S.pdf, S.bytes, S.password, page, shortTitle());
+    }
+    if (m === 'flow') {
+      flow ||= new (await import('./flow.js')).Flow($('#flow'), $('#sub'), {
+        ui,
+        scan: async () => {
+          await setMode('read');
+          await scan();
+          setMode('flow');
+        },
+        look: (n, e) => peek.open(S.pdf, n, 'Original', { x: e.clientX, y: e.clientY }),
+        page: (p) => {
+          S.meta.page = p;
+          S.meta.loc = { p };
+          saveMeta();
+        },
+      });
+      await flow.open(S.pdf, page);
     }
   } catch (e) {
     console.error(e);
@@ -425,7 +535,10 @@ async function setMode(m, fresh) {
         : 'Esse modo não abriu: ' + e.message,
       1,
     );
-    return setMode('read');
+    S.mode = 'read';
+    await change('read', true);
+    viewer.update();
+    viewer.currentPageNumber = page;
   }
   ui();
 }
@@ -436,7 +549,13 @@ async function syncReader() {
   await reload(b);
 }
 const curPage = () =>
-  (S.mode === 'edit' ? editor?.current : S.mode === 'book' ? book?.current : viewer.currentPageNumber) || 1;
+  (S.mode === 'edit'
+    ? editor?.current
+    : S.mode === 'book'
+      ? book?.current
+      : S.mode === 'flow'
+        ? flow?.current
+        : viewer.currentPageNumber) || 1;
 export async function currentBytes() {
   if (S.mode === 'edit') return (await editor.bytes()) || S.bytes;
   if (S.mode === 'book') return (await book.bytes()) || S.bytes;
@@ -447,11 +566,65 @@ export async function currentBytes() {
   return S.bytes;
 }
 S.dirtyNow = () => S.dirty || (S.mode === 'edit' && editor?.dirty) || (S.mode === 'book' && book?.dirty);
-const sure = () =>
-  dialog('Sair sem salvar?', h('p', {}, 'Suas mudanças neste PDF serão perdidas.'), [
+const sure = async () => {
+  const ok = await dialog('Sair sem salvar?', h('p', {}, 'Suas mudanças neste PDF serão perdidas.'), [
     ['Ficar', false],
     ['Sair sem salvar', true, true],
   ]);
+  if (ok) await forget();
+  return ok;
+};
+async function snapshot() {
+  if (S.mode === 'edit') return (await editor.peek()) || S.bytes;
+  if (S.mode === 'book') return (await book.bytes()) || S.bytes;
+  if (S.pdf.annotationStorage.size && S.dirty) return new Uint8Array(await S.pdf.saveDocument());
+  return S.bytes;
+}
+let saved = null,
+  keeping = null,
+  rest = 0;
+const state = () => {
+  const own =
+    S.mode === 'edit'
+      ? [editor.stack.length, editor.stack.at(-1), editor.redos.length]
+      : S.mode === 'book'
+        ? [book.undos.length, book.undos.at(-1), book.redos.length]
+        : S.mode === 'read' && S.pdf.annotationStorage.size
+          ? [S.pdf.annotationStorage.serializable.hash]
+          : [];
+  return [S.id, S.bytes, ...own];
+};
+const equal = (a, b) => a?.length === b.length && b.every((v, i) => v === a[i]);
+function keep() {
+  return (keeping ||= (async () => {
+    const t = performance.now();
+    try {
+      const now = state(),
+        id = S.id,
+        bytes = await snapshot();
+      if (S.id !== id || !S.dirtyNow()) return;
+      await draft.put({ id, name: S.name, title: S.meta.title, url: S.meta.url, page: curPage() }, bytes);
+      saved = now;
+      if (S.id !== id || !S.dirtyNow()) await draft.drop();
+    } catch (e) {
+      console.warn(e);
+    } finally {
+      keeping = null;
+      rest = performance.now() + Math.max(3000, (performance.now() - t) * 15);
+    }
+  })());
+}
+async function forget() {
+  await keeping;
+  saved = null;
+  await draft.drop().catch(() => {});
+}
+const tick = () => {
+  if (!S.pdf || moving || keeping || !$('#home').hidden || !S.dirtyNow()) return;
+  if (!equal(saved, state())) keep();
+};
+setInterval(() => performance.now() > rest && tick(), 2000);
+document.addEventListener('visibilitychange', () => document.hidden && tick());
 addEventListener('beforeunload', (e) => {
   if (S.dirtyNow()) e.preventDefault();
 });
@@ -486,6 +659,7 @@ function ui() {
 export function goto(n) {
   n = Math.max(1, Math.min(S.pdf.numPages, n | 0));
   if (S.mode === 'edit') editor.goto(n);
+  else if (S.mode === 'flow') flow.goto(n);
   else if (S.mode === 'book') book.goto(n);
   else viewer.currentPageNumber = n;
   ui();
@@ -504,6 +678,7 @@ $('#zoom').onchange = (e) => {
   ui();
 };
 const step = (d) => {
+  if (S.mode === 'flow') return flow.size(d);
   if (S.mode === 'edit') editor.zoom(editor.scale * (d > 0 ? 1.15 : 1 / 1.15));
   else if (d > 0) viewer.increaseScale();
   else viewer.decreaseScale();
@@ -586,7 +761,7 @@ async function act(a, e) {
       openTools();
       break;
     case 'print':
-      print();
+      askPrint();
       break;
     case 'save':
       save();
@@ -735,6 +910,7 @@ $$('.tabs button').forEach(
     }),
 );
 $('.tabs button').classList.add('on');
+$('[data-t=notes]').addEventListener('click', () => notes());
 let io;
 async function fillSide() {
   const pdf = S.pdf;
@@ -806,7 +982,176 @@ async function fillSide() {
       : [h('p', {}, 'Sem anexos.')]),
   );
   marks();
+  if (!$('#notes').hidden) notes();
 }
+let noteJob, tone;
+async function notes() {
+  const job = (noteJob = {}),
+    box = $('#notes'),
+    { collect, summary, markdown, plain, word } = await import('./notes.js');
+  if (!box.childElementCount) box.replaceChildren(h('p', {}, 'Procurando…'));
+  let pdf = S.pdf,
+    own;
+  try {
+    const bytes = S.dirtyNow() ? await snapshot() : S.bytes;
+    if (bytes !== S.bytes || S.pdf.annotationStorage.size) pdf = own = await load(bytes);
+    const all = await collect(pdf);
+    if (job !== noteJob) return;
+    const mine = (S.meta.notes ||= {}),
+      tones = [...new Map(all.map((a) => [a.tone, a.hex]))],
+      on = tones.some(([t]) => t === tone) ? tone : null,
+      list = on ? all.filter((a) => a.tone === on) : all,
+      build = async () => {
+        const d = await load(bytes);
+        try {
+          return await summary(d, list, shortTitle(), mine);
+        } finally {
+          d.destroy();
+        }
+      },
+      name = clean(stem(S.name)) + ' - resumo';
+    if (!all.length)
+      return box.replaceChildren(
+        h('p', {}, 'Nada marcado ainda. Use o marca-texto em Ler ou no Livro e os trechos aparecem aqui.'),
+      );
+    box.replaceChildren(
+      h(
+        'div',
+        { class: 'nacts' },
+        h(
+          'button',
+          {
+            class: 'pri',
+            onclick: async () => {
+              await navigator.clipboard.writeText(plain(await build()));
+              toast('Resumo copiado');
+            },
+          },
+          'Copiar resumo',
+        ),
+        h('button', { onclick: async () => download(await word(await build()), name + '.docx') }, 'Word'),
+        h(
+          'button',
+          {
+            title: 'Para Obsidian, Notion e afins',
+            onclick: async () =>
+              download(markdown(await build()), name + '.md', 'text/markdown;charset=utf-8'),
+          },
+          'Markdown',
+        ),
+      ),
+      tones.length > 1
+        ? h(
+            'div',
+            { class: 'tones' },
+            h('button', { class: on ? '' : 'on', onclick: () => ((tone = null), notes()) }, 'Todas'),
+            tones.map(([t, hex]) =>
+              h('button', {
+                class: 'dot' + (t === on ? ' on' : ''),
+                title: 'Só ' + t.toLowerCase(),
+                'aria-label': 'Só ' + t.toLowerCase(),
+                style: { background: hex },
+                onclick: () => ((tone = t), notes()),
+              }),
+            ),
+          )
+        : '',
+      ...list.map((a) =>
+        h(
+          'div',
+          { class: 'nt', style: { borderLeftColor: a.hex } },
+          h(
+            'button',
+            { class: 'tx', title: 'Ir para a página ' + a.n, onclick: () => spot(a.n, a.y / a.page.h) },
+            h('small', {}, `${a.kind}, p. ${a.n}`),
+            a.text || a.note || 'Trecho sem texto',
+          ),
+          a.text && a.note ? h('p', {}, a.note) : '',
+          mine[a.key] ? h('p', { class: 'mine' }, mine[a.key]) : '',
+          h(
+            'button',
+            {
+              class: 'add',
+              onclick: async () => {
+                const v = h('textarea', { rows: 4, value: mine[a.key] || '' });
+                const t = await dialog(
+                  'Sua anotação',
+                  h('label', { class: 'fld' }, a.text.slice(0, 140), v),
+                  [
+                    ['Cancelar', null],
+                    ['Guardar', () => v.value.trim(), true],
+                  ],
+                );
+                if (t == null) return;
+                if (t) mine[a.key] = t;
+                else delete mine[a.key];
+                saveMeta();
+                notes();
+              },
+            },
+            mine[a.key] ? 'Mudar anotação' : 'Anotar',
+          ),
+        ),
+      ),
+    );
+  } catch (e) {
+    console.error(e);
+    if (job === noteJob) box.replaceChildren(h('p', {}, 'Não consegui ler as marcações.'));
+  } finally {
+    own?.destroy();
+  }
+}
+let noted;
+setInterval(() => {
+  if (!S.pdf || moving || $('#side').hidden || $('#notes').hidden || $('dialog[open]')) return;
+  const now = state();
+  if (equal(noted, now)) return;
+  noted = now;
+  notes();
+}, 1500);
+async function spot(n, part = 0) {
+  if (S.mode !== 'read') return goto(n);
+  const v = (await S.pdf.getPage(n)).getViewport({ scale: 1 }),
+    [x, y] = v.convertToPdfPoint(0, Math.max(0, part * v.height - 60));
+  viewer.scrollPageIntoView({
+    pageNumber: n,
+    destArray: [null, { name: 'XYZ' }, x, y, null],
+    allowNegativeOffset: true,
+  });
+  ui();
+}
+const peek = new Peek({
+  pdf: () => S.pdf,
+  go: (n, part) => {
+    const from = curPage(),
+      l = S.mode === 'read' ? viewer._location : null,
+      b = $('#back');
+    spot(n, part);
+    b.textContent = 'Voltar à página ' + from;
+    b.hidden = false;
+    b.onclick = () => {
+      b.hidden = true;
+      if (l && S.mode === 'read')
+        viewer.scrollPageIntoView({
+          pageNumber: l.pageNumber,
+          destArray: [null, { name: 'XYZ' }, l.left, l.top, null],
+          allowNegativeOffset: true,
+        });
+      else goto(from);
+    };
+  },
+});
+$('#vc').addEventListener('pointermove', (e) => {
+  if (cfg.peek === 'nao' || viewer.annotationEditorMode !== T.NONE || e.pointerType !== 'mouse') return;
+  peek.watch(e, () => {
+    if (!getSelection().isCollapsed) return null;
+    const a = e.target.closest?.('.linkAnnotation a'),
+      hash = a?.getAttribute('href')?.split('#')[1];
+    if (a && !/^[a-z]+:/i.test(a.getAttribute('href')) && hash) return { hash };
+    return textUnder(e);
+  });
+});
+$('#vc').addEventListener('scroll', () => peek.hide());
 function marks() {
   if (S.mode === 'book') book?.refresh();
   $('#marks').replaceChildren(
@@ -901,6 +1246,7 @@ async function save(as) {
     S.dirty = false;
     editor && (editor.dirty = false);
     book && (book.dirty = false);
+    await forget();
     saveMeta();
   } catch (e) {
     console.error(e);
@@ -925,14 +1271,87 @@ async function savePage(kind) {
   download(await out.save(), clean(name) + '.pdf');
   toast('Página salva');
 }
-async function print(only) {
+async function askPrint() {
+  if (!S.pdf || $('dialog[open]')) return;
+  const { range } = await import('./ops.js'),
+    n = S.pdf.numPages,
+    which = h(
+      'select',
+      {},
+      [
+        ['t', `Todas (${n})`],
+        ['a', `Só a atual (${curPage()})`],
+        ['r', 'Intervalo'],
+        ['i', 'Só ímpares'],
+        ['p', 'Só pares'],
+      ].map(([v, t]) => h('option', { value: v }, t)),
+    ),
+    text = h('input', {
+      type: 'text',
+      placeholder: 'Ex.: 1-3, 5, 8-',
+      'aria-label': 'Páginas para imprimir',
+    }),
+    back = h('input', { type: 'checkbox' }),
+    info = h('p', { class: 'note', role: 'status' }),
+    pages = () => {
+      if (which.value === 'r' && !text.value.trim()) throw new Error('Escreva as páginas.');
+      const l = range(
+        { t: '', a: String(curPage()), r: text.value, i: 'ímpares', p: 'pares' }[which.value],
+        n,
+      );
+      if (!l.length) throw new Error('Nenhuma página nessa escolha.');
+      return l.map((i) => i + 1);
+    },
+    show = () => {
+      text.hidden = which.value !== 'r';
+      try {
+        const l = pages();
+        info.textContent = l.length === 1 ? '1 página' : `${l.length} páginas`;
+      } catch (e) {
+        info.textContent = e.message;
+      }
+    };
+  which.onchange = () => {
+    show();
+    if (!text.hidden) text.focus();
+  };
+  text.oninput = show;
+  show();
+  const list = await dialog(
+    'Imprimir',
+    h(
+      'div',
+      {},
+      h('label', { class: 'fld' }, 'Páginas', which, text),
+      h('label', { class: 'ck' }, back, ' Começar pela última'),
+      info,
+    ),
+    [
+      ['Cancelar', null],
+      [
+        'Imprimir',
+        () => {
+          try {
+            const l = pages();
+            return back.checked ? l.reverse() : l;
+          } catch (e) {
+            toast(e.message, 1);
+            return null;
+          }
+        },
+        true,
+      ],
+    ],
+  );
+  if (list) print(list);
+}
+async function print(list) {
   if (!S.pdf) return;
   const bytes = await currentBytes(),
     pdf = bytes === S.bytes ? S.pdf : await load(bytes),
     box = $('#printc'),
     urls = [];
   box.replaceChildren();
-  const list = only ? [only] : Array.from({ length: pdf.numPages }, (_, i) => i + 1);
   const v0 = (await pdf.getPage(list[0])).getViewport({ scale: 1 });
   try {
     for (const [i, n] of list.entries()) {
@@ -1060,7 +1479,7 @@ function menu(btn) {
       it('Salvar como…', 'save', () => save(true), 'Ctrl+Shift+S'),
       it('Salvar página atual (PDF)', 'one', () => savePage()),
       it('Salvar página atual (imagem)', 'image', () => savePage('png')),
-      it('Imprimir página atual', 'print', () => print(curPage())),
+      it('Imprimir página atual', 'print', () => print([curPage()])),
       h('hr'),
     ],
     rd && [
@@ -1223,8 +1642,13 @@ async function settings() {
       ]),
       f('PDF abre em', 'start', [
         ['read', 'Ler'],
+        ['flow', 'Texto'],
         ['edit', 'Editar'],
         ['book', 'Livro'],
+      ]),
+      f('Prévia de figura e referência ao parar o mouse', 'peek', [
+        ['sim', 'Ligada'],
+        ['nao', 'Desligada'],
       ]),
       f('Zoom inicial', 'zoom', [
         ['auto', 'Automático'],
@@ -1251,11 +1675,16 @@ addEventListener('keydown', (e) => {
     if (k === 'o') pickOpen();
     if (k === 'f') act('search');
     if (k === 's') save(e.shiftKey);
-    if (k === 'p') print();
+    if (k === 'p') askPrint();
     if (k === 'd') toggleMark();
     if (k === '=' || k === '+') step(1);
     if (k === '-') step(-1);
-    if (k === '0') S.mode === 'edit' ? editor.zoom(1) : (viewer.currentScaleValue = 'auto');
+    if (k === '0')
+      S.mode === 'flow'
+        ? flow.size(0)
+        : S.mode === 'edit'
+          ? editor.zoom(1)
+          : (viewer.currentScaleValue = 'auto');
     return;
   }
   if (typing || !S.pdf || !$('#home').hidden || $('dialog[open]')) return;
@@ -1273,6 +1702,7 @@ addEventListener('keydown', (e) => {
     !c &&
     (S.mode === 'book' || viewer.scrollMode === 3 || viewer.currentScaleValue === 'page-fit') &&
     S.mode !== 'edit' &&
+    S.mode !== 'flow' &&
     ['ArrowRight', 'ArrowLeft', 'PageDown', 'PageUp', ' '].includes(e.key) &&
     !e.target.closest?.('.annotationEditorLayer [class$=Editor]')
   ) {

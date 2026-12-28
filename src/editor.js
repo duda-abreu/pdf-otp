@@ -1706,6 +1706,12 @@ export class Editor {
       toast('Não consegui ler: ' + e.message, 1);
     }
   }
+  async peek() {
+    await this.busy;
+    if (!this.dirty && !this.stack.length) return null;
+    this.eng.flush();
+    return this.doc.save({ updateFieldAppearances: false });
+  }
   async bytes() {
     await this.commit();
     if (this.pages.some((p) => p.red.length)) await this.redact();

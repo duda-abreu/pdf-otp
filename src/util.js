@@ -69,6 +69,7 @@ const P = {
   cover: 'M4 7h16v10H4zM8 12h8',
   grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
   copy: 'M8 8h12v12H8zM4 16V4h12',
+  list2: 'M4 5h3v3H4zM4 14h3v3H4zM10 6.500h10M10 15.500h10',
   note: 'M4 4h16v11l-5 5H4zM15 20v-5h5',
 };
 export const icon = (n) =>
@@ -122,6 +123,7 @@ export const idb = {
   get: (k) => tx('readonly', (s) => s.get(k)),
   set: (k, v) => tx('readwrite', (s) => s.put(v, k)),
   del: (k) => tx('readwrite', (s) => s.delete(k)),
+  keys: () => tx('readonly', (s) => s.getAllKeys()),
 };
 export function download(data, name, type = 'application/pdf') {
   const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }));
