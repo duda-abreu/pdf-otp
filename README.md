@@ -28,6 +28,8 @@ Pare o mouse em “Figura 3”, “Tabela 1”, “Equação (2)”, “[12]” 
 
 **Livro.** Livro aberto em 3D, com página que vira ao clicar ou arrastar, para frente e para trás, seis luzes, cor de papel, mesa e capa, lupa, caneta, lápis e marcadores que seguem a linha do texto. O que você desenha fica salvo no PDF.
 
+**Tarja automática.** Informe nomes, documentos ou palavras e marque CPF, CNPJ, RG, e-mail, telefone, cartão e CEP. A ferramenta mostra tudo que achou, você confere, e as letras cobertas são apagadas do arquivo, também de campos, links, marcadores e metadados. Antes de baixar, o PDF é reaberto e conferido; se sobrar algo, nada é baixado.
+
 **Recuperação.** Se a aba cair antes de salvar, o PDF OTP oferece as mudanças de volta quando você abrir o arquivo ou a estante.
 
 ![Modo livro](docs/livro.png)
@@ -40,7 +42,7 @@ Pare o mouse em “Figura 3”, “Tabela 1”, “Equação (2)”, “[12]” 
 | Converter para PDF | imagens, câmera, Word, Excel, PowerPoint, HTML, texto |
 | Converter de PDF | Word, Excel, PowerPoint, JPG, PNG, TIFF, HTML, TXT, RTF, XML, Markdown |
 | Padronizar | numeração, Bates, cabeçalho, marca d'água, livreto, várias por folha, pôster |
-| Otimizar e proteger | comprimir, reparar, senha, limpar metadados, ocultar CPF e outros dados |
+| Otimizar e proteger | comprimir, reparar, senha, limpar metadados, tarja automática |
 | Extrair e revisar | OCR, imagens, tabelas, comentários, busca em vários, comparação |
 | Formulários | criar campos, exportar respostas, preencher com CSV |
 | Automatizar | encadear ações e rodar em lote |
@@ -50,6 +52,7 @@ Pare o mouse em “Figura 3”, “Tabela 1”, “Equação (2)”, “[12]” 
 - OCR em português e inglês. Erra em foto ruim e quase não lê letra de mão. A fonte do texto reconhecido é a mais parecida entre Times, Helvetica e Courier.
 - A prévia depende de o PDF ter texto e legendas no formato comum. O modo Texto pode embaralhar fórmulas e páginas muito diagramadas; use **Ver original**.
 - PDF protegido contra edição aceita marcações, mas para mudar o texto é preciso tirar a senha.
+- A tarja automática acha texto e página escaneada lida por OCR. Texto dentro de foto numa página comum precisa ser coberto à mão. Confira a lista: nenhum detector acha tudo.
 - Não assina com certificado digital nem emite PDF/A ou PDF/X certificado.
 - Word, Excel e PowerPoint para PDF passam pela janela de impressão. Arquivos com layout complexo podem mudar um pouco.
 - PDF para Word recria parágrafos, tabelas simples e imagens. Páginas muito diagramadas pedem ajuste.

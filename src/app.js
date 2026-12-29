@@ -1503,6 +1503,7 @@ function menu(btn) {
       it('Salvar página atual (PDF)', 'one', () => savePage()),
       it('Salvar página atual (imagem)', 'image', () => savePage('png')),
       it('Imprimir página atual', 'print', () => print([curPage()])),
+      it('Cobrir dados com tarja…', 'hide', () => openTools('sensivel')),
       h('hr'),
     ],
     rd && [

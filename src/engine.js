@@ -882,7 +882,7 @@ export class PageModel {
         if (r.lock) this.locked++;
         continue;
       }
-      if (r.g.tr === 3 || r.g.tr === 7) {
+      if (!this.all && (r.g.tr === 3 || r.g.tr === 7)) {
         this.invisible = (this.invisible || 0) + 1;
         continue;
       }
@@ -1304,10 +1304,15 @@ export class PageModel {
       if (r.o.op === '"') s += `${f(g.tw)} Tw ${f(g.tc)} Tc T* `;
       else if (r.o.op === "'") s += 'T* ';
       let gi = 0,
-        t = '';
+        t = '',
+        hole = 0;
+      const jump = () => {
+        if (Math.abs(hole) > 1e-6) t += f(hole) + ' ';
+        hole = 0;
+      };
       r.items.forEach((it, ii) => {
         if (typeof it === 'number') {
-          t += f(it) + ' ';
+          hole += it;
           return;
         }
         let h = '';
@@ -1316,12 +1321,16 @@ export class PageModel {
           if (e.kill.has(gi)) {
             if (h) t += `<${h}>`;
             h = '';
-            t += f(-q.adv / k) + ' ';
-          } else h += hex(q.b);
+            hole -= q.adv / k;
+          } else {
+            if (hole) jump();
+            h += hex(q.b);
+          }
           gi++;
         }
         if (h) t += `<${h}>`;
       });
+      jump();
       s += `[${t}]TJ`;
       if (e.emit.length) {
         s +=

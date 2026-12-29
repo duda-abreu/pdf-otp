@@ -1342,3 +1342,110 @@ body.app:not(.has) #bar button:disabled {
     display: none;
   }
 }
+
+.dlg:has(.rd) {
+  width: min(1180px, 96vw);
+  max-width: none;
+}
+.rd {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 16px;
+  height: min(70vh, 760px);
+}
+.rd-side,
+.rd-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  min-width: 0;
+}
+.rd-list {
+  flex: 1;
+  overflow: auto;
+  min-height: 60px;
+}
+.rd-list .hd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  padding: 8px 0 4px;
+}
+.rd-list .it {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 14px;
+}
+.rd-list .it button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  background: none;
+  border-color: transparent;
+  padding: 5px 6px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.rd-list .it button:hover {
+  background: var(--hv);
+}
+.rd-list small,
+.rd-nav small {
+  color: var(--mu);
+  white-space: nowrap;
+}
+.rd .note {
+  max-height: 34%;
+  overflow: auto;
+  font-size: 13px;
+}
+.rd .note p {
+  margin: 0 0 6px;
+}
+.rd-nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.rd-nav small {
+  margin-left: auto;
+}
+.rd-view {
+  flex: 1;
+  overflow: auto;
+  background: var(--bg);
+  border: 1px solid var(--ln);
+  border-radius: 10px;
+  padding: 12px;
+}
+.rd-page {
+  position: relative;
+  max-width: 720px;
+  margin: 0 auto;
+}
+.rd-page canvas {
+  display: block;
+  width: 100%;
+  background: #fff;
+}
+.rd-page canvas + canvas {
+  position: absolute;
+  inset: 0;
+  background: none;
+  cursor: crosshair;
+  touch-action: none;
+}
+@media (max-width: 760px) {
+  .rd {
+    grid-template-columns: 1fr;
+    grid-template-rows: 38% 1fr;
+  }
+  .rd-nav small {
+    display: none;
+  }
+}

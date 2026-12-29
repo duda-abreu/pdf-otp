@@ -1,6 +1,7 @@
 import * as O from './ops.js';
 import * as F from './office.js';
-import { h, stem, dialog } from './util.js';
+import { h, stem } from './util.js';
+import { KINDS, rules, find } from './secrets.js';
 
 const { L, N, MM, SIZES } = O;
 const PDF = '.pdf,application/pdf',
@@ -1509,90 +1510,68 @@ export const TOOLS = [
   {
     id: 'sensivel',
     cat: 'seg',
-    name: 'Achar e ocultar dados',
-    desc: 'CPF, CNPJ, e-mail, telefone, cartão ou palavras suas',
+    name: 'Tarja automática',
+    desc: 'Acha nomes, CPF, CNPJ, e-mail, telefone e cartão, cobre e apaga do arquivo',
     accept: PDF,
-    hint: 'Páginas com tarja viram imagem. O texto coberto some de verdade.',
+    go: 'Procurar dados',
+    hint: 'Você confere antes. O texto coberto é apagado de verdade, e o arquivo é reaberto e conferido antes de baixar.',
     opts: [
-      ...Object.keys(O.RISK).map((k) => ({ k, label: k, type: 'check', def: true })),
-      { k: 'w', label: 'Outras palavras (separe com vírgula)', type: 'text', wide: 1 },
+      {
+        k: 'w',
+        label: 'Nomes, documentos ou palavras (separe com vírgula)',
+        type: 'text',
+        wide: 1,
+        ph: 'Ex.: Ana Souza, 123.456.789-00, Projeto Azul',
+      },
+      {
+        k: 'parts',
+        label: 'Cobrir também cada parte do nome',
+        type: 'check',
+        if: (o) => /\S\s+\S/.test(o.w),
+      },
+      ...Object.keys(KINDS).map((k) => ({ k, label: k, type: 'check', def: true })),
+      { k: 'ocr', label: 'Ler páginas escaneadas (OCR)', type: 'check', def: true },
     ],
     run: async ([f], o, c) => {
-      const j = await O.js(f),
-        regs = Object.entries(O.RISK).filter(([k]) => o[k]);
-      (o.w || '')
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .forEach((w) => regs.push([w, new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')]));
-      const hits = [];
-      for (let n = 1; n <= j.numPages; n++) {
-        c.tick(`Página ${n} de ${j.numPages}`);
-        hits.push(...(await O.locate(j, n, regs)));
-      }
-      if (!hits.length)
-        return [
-          view(
-            'Nada encontrado',
-            h('p', {}, 'Nenhum desses dados aparece no texto. Imagem digitalizada não é lida.'),
-          ),
-        ];
-      const boxes = hits.map((x) => h('input', { type: 'checkbox', checked: true })),
-        ok = await dialog(
-          `${hits.length} ${hits.length > 1 ? 'itens' : 'item'} para ocultar`,
+      const list = rules(o),
+        { scan, redact } = await import('./redact.js'),
+        { review } = await import('./review.js'),
+        s = await scan(f, list, { ocr: o.ocr, tick: c.tick });
+      try {
+        c.tick('Confira o que será coberto');
+        if (!(await review(s))) return [];
+        const use = s.hits.filter((x) => x.on);
+        if (!use.length) throw new Error('Nada marcado para cobrir.');
+        const r = await redact(s.bytes, s.hits, list, c.tick),
+          n = use.length;
+        let name = stem(f.name);
+        for (const x of find(name.replace(/_/g, ' '), list).reverse())
+          name = name.slice(0, x.a) + 'oculto' + name.slice(x.b);
+        c.warn(
           h(
             'div',
-            { style: 'max-height:50vh;overflow:auto;display:grid;gap:6px' },
-            hits.map((x, i) =>
-              h(
-                'label',
-                { style: 'display:flex;gap:8px' },
-                boxes[i],
-                `${x.text}  (${x.kind}, página ${x.page})`,
-              ),
+            {},
+            h('h3', {}, 'Conferido: nada sobrou debaixo das tarjas'),
+            h(
+              'ul',
+              {},
+              [
+                `${n} ${n > 1 ? 'itens apagados' : 'item apagado'} do arquivo`,
+                'Arquivo reaberto: texto, campos, links, marcadores e dados escondidos sem os valores cobertos',
+                'Autor, metadados, anexos e scripts removidos',
+                s.locked && 'O original tem senha; este arquivo saiu sem senha',
+                r.images.length &&
+                  `${r.images.length > 1 ? 'Páginas' : 'Página'} ${r.images.join(', ')} em forma de imagem: tinha foto, área marcada à mão ou texto lido por OCR debaixo da tarja`,
+              ]
+                .filter(Boolean)
+                .map((t) => h('li', {}, t)),
             ),
           ),
-          [
-            ['Cancelar', null],
-            ['Ocultar para sempre', true, true],
-          ],
         );
-      if (!ok) return [];
-      const use = hits.filter((_, i) => boxes[i].checked),
-        by = new Set(use.map((x) => x.page - 1)),
-        d = await O.load(f),
-        r = await O.raster(
-          j,
-          [...by].sort((a, b) => a - b),
-          {
-            dpi: 200,
-            q: 0.88,
-            tick: c.tick,
-            paint: (cv, i, s) => {
-              const g = cv.getContext('2d');
-              g.fillStyle = '#000';
-              use
-                .filter((x) => x.page === i + 1)
-                .forEach((x) =>
-                  x.rects.forEach((b) =>
-                    g.fillRect(b[0] * s, b[1] * s, (b[2] - b[0]) * s, (b[3] - b[1]) * s),
-                  ),
-                );
-            },
-          },
-        );
-      const cp = await d.copyPages(r, r.getPageIndices());
-      [...by]
-        .sort((a, b) => a - b)
-        .forEach((i, k) => {
-          d.removePage(i);
-          d.insertPage(i, cp[k]);
-        });
-      O.sanitize(d);
-      d.catalog.delete(N('StructTreeRoot'));
-      d.catalog.delete(N('MarkInfo'));
-      O.gc(d);
-      return [{ ...(await pdf(f, d, '_ocultado')), note: `${use.length} ocultados` }];
+        return [{ name: `${name}_tarja.pdf`, data: r.bytes, note: `${n} ${n > 1 ? 'tarjas' : 'tarja'}` }];
+      } finally {
+        s.pdf.destroy();
+      }
     },
   },
   {
